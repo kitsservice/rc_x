@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rc_cars/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_types/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_customers/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_sessions/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_bookings/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_cafe_orders/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_cafe_menu/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_expenses/{docId} {
+      allow read, write: if true;
+    }
+    match /rc_meta/{docId} {
+      allow read, write: if true;
+    }
+  }
+}

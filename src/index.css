@@ -1,0 +1,369 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #06080f;
+    color: #f8fafc;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari zoom on primary text inputs without distorting compact numeric/date/select controls */
+  @media (max-width: 639px) {
+    input[type='text'],
+    input[type='search'],
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+.hub-arena-bg {
+  background-color: #06080f;
+  background-size: cover;
+  background-position: center top;
+}
+
+.timer-digits {
+  font-family: 'Segoe UI', 'Cascadia Mono', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkered-strip {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+
+.checkered-overlay {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.06) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  mask-image: linear-gradient(135deg, transparent 25%, rgba(0, 0, 0, 0.85) 100%);
+  -webkit-mask-image: linear-gradient(135deg, transparent 25%, rgba(0, 0, 0, 0.85) 100%);
+}
+
+/* Racing Car & Track Animations */
+@keyframes car-engine-rumble {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-1px) translateX(1.5px) rotate(-0.4deg);
+  }
+  50% {
+    transform: translateY(0.5px) translateX(2.5px) rotate(0.3deg);
+  }
+  75% {
+    transform: translateY(-0.5px) translateX(1px) rotate(-0.3deg);
+  }
+}
+
+.animate-car-race {
+  animation: car-engine-rumble 0.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes speed-streak-flow {
+  0% {
+    transform: translate3d(30px, 0, 0) scaleX(0.6);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-70px, 0, 0) scaleX(1.3);
+    opacity: 0;
+  }
+}
+
+.animate-streak-1 {
+  animation: speed-streak-flow 0.65s linear infinite;
+  will-change: transform, opacity;
+}
+.animate-streak-2 {
+  animation: speed-streak-flow 0.65s linear 0.22s infinite;
+  will-change: transform, opacity;
+}
+.animate-streak-3 {
+  animation: speed-streak-flow 0.65s linear 0.44s infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes pulse-urgent {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45), 0 0 22px rgba(239, 68, 68, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0), 0 0 32px rgba(255, 70, 40, 0.48);
+  }
+}
+
+.animate-urgent-card {
+  animation: pulse-urgent 1.4s ease-in-out infinite;
+}
+
+/* Gamification Tab, Card & Row Animations */
+@keyframes tab-hud-enter {
+  0% {
+    opacity: 0.55;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-tab-enter {
+  animation: tab-hud-enter 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes card-spawn {
+  0% {
+    opacity: 0.5;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-card-spawn {
+  animation: card-spawn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes row-spawn-flash {
+  0% {
+    opacity: 0;
+    transform: translateX(-20px) scale(0.985);
+    background-color: rgba(255, 122, 24, 0.28);
+    box-shadow: inset 3px 0 0 #ff7a18, 0 0 24px rgba(255, 122, 24, 0.25);
+  }
+  45% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    background-color: rgba(0, 240, 255, 0.14);
+    box-shadow: inset 3px 0 0 #00f0ff, 0 0 18px rgba(0, 240, 255, 0.18);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+.animate-row-spawn {
+  animation: row-spawn-flash 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes badge-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.16);
+    box-shadow: 0 0 18px rgba(255, 122, 24, 0.65);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-badge-pop {
+  animation: badge-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hud-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.btn-gamified {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease, box-shadow 0.2s ease;
+}
+
+.btn-gamified::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transform: translateX(-120%) skewX(-20deg);
+  pointer-events: none;
+}
+
+.btn-gamified:hover::after {
+  animation: hud-shimmer 0.7s ease forwards;
+}
+
+.btn-gamified:active {
+  transform: scale(0.96);
+}
+
+.hud-corner-frame {
+  position: relative;
+}
+
+.hud-corner-frame::before,
+.hud-corner-frame::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.hud-corner-frame::before {
+  top: 6px;
+  left: 6px;
+  border-top: 2px solid rgba(255, 138, 0, 0.45);
+  border-left: 2px solid rgba(255, 138, 0, 0.45);
+  border-top-left-radius: 4px;
+}
+
+.hud-corner-frame::after {
+  bottom: 6px;
+  right: 6px;
+  border-bottom: 2px solid rgba(255, 138, 0, 0.45);
+  border-right: 2px solid rgba(255, 138, 0, 0.45);
+  border-bottom-right-radius: 4px;
+}
+
+/* RC X Factor Logo Animations */
+@keyframes logo-slam-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(-8px);
+    filter: drop-shadow(0 0 0 rgba(239, 68, 68, 0)) brightness(1.4);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+    filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.65)) brightness(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: drop-shadow(0 4px 12px rgba(239, 68, 68, 0.35)) brightness(1);
+  }
+}
+
+@keyframes logo-pulse-glow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(0, -2px, 0) scale(1.02);
+    opacity: 1;
+  }
+}
+
+.animate-rc-logo {
+  filter: drop-shadow(0 4px 12px rgba(239, 68, 68, 0.42));
+  animation:
+    logo-slam-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both,
+    logo-pulse-glow 3.4s ease-in-out 0.6s infinite;
+  will-change: transform;
+}
+
+.logo-shine-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.logo-shine-wrap::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-140%, 0, 0) skewX(-22deg);
+  animation: logo-sweep 5.2s ease-in-out 1.2s infinite;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+@keyframes logo-sweep {
+  0%, 72% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(320%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-car-race,
+  .animate-streak-1,
+  .animate-streak-2,
+  .animate-streak-3,
+  .animate-urgent-card,
+  .animate-tab-enter,
+  .animate-card-spawn,
+  .animate-row-spawn,
+  .animate-badge-pop,
+  .animate-rc-logo,
+  .logo-shine-wrap::after {
+    animation: none !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #080a12;
+}
+::-webkit-scrollbar-thumb {
+  background: #252b3d;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4461;
+}
