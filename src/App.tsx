@@ -733,13 +733,37 @@ export const App: React.FC = () => {
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Header Bar */}
         <header className="relative z-30 flex items-center justify-between gap-1.5 px-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2 min-[360px]:gap-2 min-[360px]:px-3 sm:px-6 sm:pt-3.5 sm:pb-2.5">
-          <div className="flex min-w-0 items-center gap-1.5 min-[360px]:gap-2 sm:gap-2.5">
-            <img
-              src={settings?.logo_data_url || './assets/rc-xfactor-logo.png'}
-              alt={settings?.business_name || 'RC Racing Hub'}
-              className="h-7 w-7 shrink-0 rounded-lg object-contain min-[360px]:h-8 min-[360px]:w-8 md:hidden"
-            />
-            <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            {settings?.logo_data_url ? (
+              <button
+                type="button"
+                onClick={() => handleNavigate('dashboard')}
+                title={`${settings.business_name || 'RC Racing Hub'} - Dashboard`}
+                className="shrink-0 cursor-pointer rounded-lg border border-zinc-700/70 bg-[#060911]/80 p-0.5 transition hover:border-zinc-500 md:hidden"
+              >
+                <img
+                  src={settings.logo_data_url}
+                  alt={settings.business_name || 'RC Racing Hub'}
+                  className="h-7 w-auto max-w-[104px] rounded-md object-contain min-[360px]:h-8 min-[360px]:max-w-[120px] sm:h-9"
+                />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleNavigate('dashboard')}
+                title="RC X Factor - Dashboard"
+                className="logo-shine-wrap group relative flex shrink-0 cursor-pointer items-center rounded-xl px-1 py-0.5 transition-transform duration-200 active:scale-[0.98] md:hidden"
+              >
+                <div className="pointer-events-none absolute inset-x-1 inset-y-0 rounded-full bg-radial from-red-600/20 via-orange-500/10 to-transparent blur-sm" />
+                <img
+                  src="./assets/rc-xfactor-logo.png"
+                  alt="RC X Factor — The Ultimate RC Racing Club"
+                  decoding="async"
+                  className="animate-rc-logo relative z-10 h-8 w-auto max-w-[118px] object-contain select-none min-[360px]:h-9 min-[360px]:max-w-[136px] min-[420px]:h-10 min-[420px]:max-w-[155px] sm:h-11 sm:max-w-[175px]"
+                />
+              </button>
+            )}
+            <div className={settings?.logo_data_url ? 'min-w-0' : 'sr-only md:not-sr-only md:min-w-0'}>
               <h1 className="truncate text-[13px] font-bold leading-tight tracking-tight text-white min-[360px]:text-sm sm:text-2xl">
                 <span className="sm:hidden">Control Center</span>
                 <span className="hidden sm:inline">Gaming Control Center</span>

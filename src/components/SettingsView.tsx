@@ -445,7 +445,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             <img
               src={logoDataUrl || './assets/rc-xfactor-logo.png'}
               alt="Arena Logo Preview"
-              className="h-12 w-12 shrink-0 rounded-xl border border-zinc-700 bg-[#060911] object-contain p-1"
+              className="h-12 w-auto max-w-[144px] shrink-0 rounded-xl border border-zinc-700 bg-[#060911] object-contain px-2 py-1"
             />
             <div className="min-w-0">
               <div className="text-xs font-bold tracking-wider text-zinc-300 uppercase">
