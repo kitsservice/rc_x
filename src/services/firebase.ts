@@ -18,7 +18,15 @@ export const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || ''
 };
 
-export const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey.trim() && firebaseConfig.projectId.trim()
+);
+
+export const app: FirebaseApp | null = isFirebaseConfigured
+  ? getApps().length > 0
+    ? getApp()
+    : initializeApp(firebaseConfig)
+  : null;
 
 function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
   try {
@@ -33,15 +41,16 @@ function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
   }
 }
 
-export const db: Firestore = createFirestoreInstance(app);
+export const db: Firestore | null = app ? createFirestoreInstance(app) : null;
 
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
 export function initFirebaseAnalytics(): Promise<Analytics | null> {
-  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (typeof window === 'undefined' || !app) return Promise.resolve(null);
   if (!analyticsPromise) {
+    const firebaseApp = app;
     analyticsPromise = isAnalyticsSupported()
-      .then((supported) => (supported ? getAnalytics(app) : null))
+      .then((supported) => (supported ? getAnalytics(firebaseApp) : null))
       .catch(() => null);
   }
   return analyticsPromise;

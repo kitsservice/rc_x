@@ -21,7 +21,7 @@ import type {
   RacingType,
   SessionRecord
 } from '../types';
-import { db, firebaseConfig } from './firebase';
+import { db, firebaseConfig, isFirebaseConfigured } from './firebase';
 
 export const COLLECTIONS = {
   cars: 'rc_cars',
@@ -212,12 +212,14 @@ async function commitBatchInChunks(
   collectionName: string,
   items: Array<{ id: number | string }>
 ): Promise<void> {
+  const firestore = db;
+  if (!firestore) return;
   const CHUNK_SIZE = 400;
   for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-    const batch = writeBatch(db);
+    const batch = writeBatch(firestore);
     const slice = items.slice(i, i + CHUNK_SIZE);
     for (const item of slice) {
-      const ref = doc(db, collectionName, String(item.id));
+      const ref = doc(firestore, collectionName, String(item.id));
       batch.set(ref, stripUndefined(item));
     }
     await batch.commit();
@@ -274,6 +276,9 @@ function mergeSeqCounters(
 }
 
 function attachRealtimeListeners(adapter: LocalStorageAdapter): void {
+  const firestore = db;
+  if (!firestore) return;
+
   for (const unsub of activeUnsubs) {
     unsub();
   }
@@ -285,7 +290,7 @@ function attachRealtimeListeners(adapter: LocalStorageAdapter): void {
   ) => {
     let firstSnap = true;
     const unsub = onSnapshot(
-      collection(db, COLLECTIONS[colKey]),
+      collection(firestore, COLLECTIONS[colKey]),
       (snapshot) => {
         if (firstSnap) {
           firstSnap = false;
@@ -322,7 +327,7 @@ function attachRealtimeListeners(adapter: LocalStorageAdapter): void {
   let firstSettings = true;
   activeUnsubs.push(
     onSnapshot(
-      doc(db, COLLECTIONS.meta, 'settings'),
+      doc(firestore, COLLECTIONS.meta, 'settings'),
       (snap) => {
         if (firstSettings) {
           firstSettings = false;
@@ -339,7 +344,7 @@ function attachRealtimeListeners(adapter: LocalStorageAdapter): void {
   );
 
   activeUnsubs.push(
-    onSnapshot(doc(db, COLLECTIONS.meta, 'seq'), (snap) => {
+    onSnapshot(doc(firestore, COLLECTIONS.meta, 'seq'), (snap) => {
       if (snap.exists()) {
         const merged = mergeSeqCounters(snap.data() as SeqCounters, adapter.readSeq(), adapter);
         adapter.writeSeq(merged);
@@ -364,6 +369,18 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
+    const firestore = db;
+    if (!isFirebaseConfigured || !firestore) {
+      adapter.ensureSeeded();
+      initialized = true;
+      emitStatus({
+        state: 'error',
+        projectId: firebaseConfig.projectId || 'unconfigured',
+        errorMessage: 'Missing VITE_FIREBASE_* environment variables.'
+      });
+      return;
+    }
+
     emitStatus({
       state: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'connecting'
     });
@@ -382,16 +399,16 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
         seqSnap
       ] = await withTimeout(
         Promise.all([
-          getDocs(collection(db, COLLECTIONS.cars)),
-          getDocs(collection(db, COLLECTIONS.types)),
-          getDocs(collection(db, COLLECTIONS.customers)),
-          getDocs(collection(db, COLLECTIONS.sessions)),
-          getDocs(collection(db, COLLECTIONS.bookings)),
-          getDocs(collection(db, COLLECTIONS.cafeOrders)),
-          getDocs(collection(db, COLLECTIONS.cafeMenu)),
-          getDocs(collection(db, COLLECTIONS.expenses)),
-          getDoc(doc(db, COLLECTIONS.meta, 'settings')),
-          getDoc(doc(db, COLLECTIONS.meta, 'seq'))
+          getDocs(collection(firestore, COLLECTIONS.cars)),
+          getDocs(collection(firestore, COLLECTIONS.types)),
+          getDocs(collection(firestore, COLLECTIONS.customers)),
+          getDocs(collection(firestore, COLLECTIONS.sessions)),
+          getDocs(collection(firestore, COLLECTIONS.bookings)),
+          getDocs(collection(firestore, COLLECTIONS.cafeOrders)),
+          getDocs(collection(firestore, COLLECTIONS.cafeMenu)),
+          getDocs(collection(firestore, COLLECTIONS.expenses)),
+          getDoc(doc(firestore, COLLECTIONS.meta, 'settings')),
+          getDoc(doc(firestore, COLLECTIONS.meta, 'seq'))
         ]),
         7000
       );
@@ -457,7 +474,7 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
       if (!settingsSnap.exists()) {
         const localSettings = adapter.readSettings();
         if (localSettings) {
-          uploads.push(setDoc(doc(db, COLLECTIONS.meta, 'settings'), stripUndefined(localSettings)));
+          uploads.push(setDoc(doc(firestore, COLLECTIONS.meta, 'settings'), stripUndefined(localSettings)));
         }
       }
 
@@ -467,7 +484,7 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
         adapter
       );
       adapter.writeSeq(mergedSeq);
-      uploads.push(setDoc(doc(db, COLLECTIONS.meta, 'seq'), stripUndefined(mergedSeq), { merge: true }));
+      uploads.push(setDoc(doc(firestore, COLLECTIONS.meta, 'seq'), stripUndefined(mergedSeq), { merge: true }));
 
       if (uploads.length > 0) {
         await withTimeout(Promise.all(uploads), 7000);
@@ -504,20 +521,27 @@ export async function allocateNextId(
 ): Promise<number> {
   const localMerged = mergeSeqCounters(null, adapter.readSeq(), adapter);
   const localNext = (localMerged[field] ?? 0) + 1;
+  const firestore = db;
+
+  if (!isFirebaseConfigured || !firestore) {
+    const fallbackSeq: SeqCounters = { ...localMerged, [field]: localNext };
+    adapter.writeSeq(fallbackSeq);
+    return localNext;
+  }
 
   if ((typeof navigator !== 'undefined' && !navigator.onLine) || syncStatus.state === 'offline') {
     const fallbackSeq: SeqCounters = { ...localMerged, [field]: localNext };
     adapter.writeSeq(fallbackSeq);
-    void setDoc(doc(db, COLLECTIONS.meta, 'seq'), stripUndefined(fallbackSeq), { merge: true }).catch(
+    void setDoc(doc(firestore, COLLECTIONS.meta, 'seq'), stripUndefined(fallbackSeq), { merge: true }).catch(
       () => undefined
     );
     return localNext;
   }
 
   try {
-    const seqRef = doc(db, COLLECTIONS.meta, 'seq');
+    const seqRef = doc(firestore, COLLECTIONS.meta, 'seq');
     const allocated = await withTimeout(
-      runTransaction(db, async (tx) => {
+      runTransaction(firestore, async (tx) => {
         const snap = await tx.get(seqRef);
         const remote = snap.exists() ? (snap.data() as SeqCounters) : null;
         const current = Math.max(remote?.[field] ?? 0, localMerged[field] ?? 0);
@@ -533,7 +557,7 @@ export async function allocateNextId(
   } catch {
     const fallbackSeq: SeqCounters = { ...localMerged, [field]: localNext };
     adapter.writeSeq(fallbackSeq);
-    void setDoc(doc(db, COLLECTIONS.meta, 'seq'), stripUndefined(fallbackSeq), { merge: true }).catch(
+    void setDoc(doc(firestore, COLLECTIONS.meta, 'seq'), stripUndefined(fallbackSeq), { merge: true }).catch(
       () => undefined
     );
     return localNext;
@@ -544,6 +568,7 @@ export function upsertEntityDoc<T extends { id: number }>(
   colKey: EntityCollectionKey,
   record: T
 ): void {
+  if (!isFirebaseConfigured || !db) return;
   beginWrite();
   void setDoc(doc(db, COLLECTIONS[colKey], String(record.id)), stripUndefined(record))
     .then(() => {
@@ -555,6 +580,7 @@ export function upsertEntityDoc<T extends { id: number }>(
 }
 
 export function deleteEntityDoc(colKey: EntityCollectionKey, id: number): void {
+  if (!isFirebaseConfigured || !db) return;
   beginWrite();
   void deleteDoc(doc(db, COLLECTIONS[colKey], String(id)))
     .then(() => {
@@ -566,6 +592,7 @@ export function deleteEntityDoc(colKey: EntityCollectionKey, id: number): void {
 }
 
 export function upsertSettingsDoc(settings: ApplicationSettings): void {
+  if (!isFirebaseConfigured || !db) return;
   beginWrite();
   void setDoc(doc(db, COLLECTIONS.meta, 'settings'), stripUndefined(settings))
     .then(() => {
