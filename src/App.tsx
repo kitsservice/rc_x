@@ -786,13 +786,27 @@ export const App: React.FC = () => {
             <HeaderClock />
 
             {/* Firebase Firestore Cloud Sync Pill */}
-            <div
+            <button
+              type="button"
+              onClick={() => {
+                const detail = cloudStatus.errorMessage
+                  ? `${cloudStatus.errorMessage} (Project: ${cloudStatus.projectId})`
+                  : `Connected to Firebase Firestore (${cloudStatus.projectId})`;
+                notify(
+                  detail,
+                  cloudStatus.state === 'error'
+                    ? 'error'
+                    : cloudStatus.state === 'synced'
+                      ? 'success'
+                      : 'info'
+                );
+              }}
               title={
                 cloudStatus.errorMessage
                   ? `${cloudStatus.errorMessage} (Project: ${cloudStatus.projectId})`
                   : `Connected to Firebase Firestore (${cloudStatus.projectId})`
               }
-              className={`hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold xl:inline-flex ${
+              className={`hidden cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition hover:brightness-110 xl:inline-flex ${
                 cloudStatus.state === 'synced'
                   ? 'border-emerald-500/35 bg-[#0D111C]/90 text-emerald-300'
                   : cloudStatus.state === 'syncing' || cloudStatus.state === 'connecting'
@@ -819,7 +833,7 @@ export const App: React.FC = () => {
                         ? 'Offline Cache'
                         : 'Sync Error'}
               </span>
-            </div>
+            </button>
 
             {/* Quick Mute Toggle */}
             <button

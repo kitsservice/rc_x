@@ -101,6 +101,9 @@ let pendingWrites = 0;
 
 function emitStatus(partial: Partial<CloudSyncStatus>): void {
   syncStatus = { ...syncStatus, ...partial };
+  if (syncStatus.state === 'error' && syncStatus.errorMessage) {
+    console.error(`[FirestoreSync] (${syncStatus.projectId}): ${syncStatus.errorMessage}`);
+  }
   for (const listener of statusListeners) {
     listener(syncStatus);
   }
