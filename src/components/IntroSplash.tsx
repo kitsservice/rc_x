@@ -110,6 +110,9 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
 
     const videoEl = videoRef.current;
     if (videoEl) {
+      videoEl.defaultMuted = true;
+      videoEl.muted = true;
+      videoEl.playsInline = true;
       videoEl.playbackRate = VIDEO_PLAYBACK_RATE;
       void videoEl.play().catch(() => {
         if (postVideoStartRef.current === null) {
@@ -362,13 +365,13 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
     <div
       role="dialog"
       aria-label="RC X Factor Game Intro"
-      className={`fixed inset-0 z-[10001] overflow-hidden bg-[#040509] select-none transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[10001] h-dvh w-full overflow-hidden bg-[#040509] select-none transition-opacity duration-500 ${
         exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      {/* Garage & Supercar Entrance Video with Slow Cinematic Zoom & Launch Boost Shake */}
+      {/* Garage & Supercar Entrance Video with Responsive Mobile Framing & Launch Boost Shake */}
       <div
-        className={`pointer-events-none absolute inset-0 ${
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center ${
           launchBoost && !videoEndedPhase ? 'intro-launch-shake' : ''
         }`}
       >
@@ -380,12 +383,13 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
           autoPlay
           preload="auto"
           onLoadedMetadata={(e) => {
+            e.currentTarget.muted = true;
             e.currentTarget.playbackRate = VIDEO_PLAYBACK_RATE;
           }}
           onError={() => {
             videoFailedRef.current = true;
           }}
-          className={`intro-speed-zoom h-full w-full object-cover transition-opacity duration-500 ${
+          className={`intro-speed-zoom h-full w-full portrait:h-auto portrait:max-h-full portrait:object-contain portrait:[mask-image:linear-gradient(to_bottom,transparent_0%,black_7%,black_93%,transparent_100%)] landscape:object-cover transition-opacity duration-500 ${
             videoEndedPhase ? 'opacity-0' : 'opacity-100'
           }`}
         />
@@ -440,7 +444,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
           className={`flex flex-col items-center transition-all duration-700 ease-out ${
             videoEndedPhase
               ? 'translate-y-0 scale-105'
-              : '-translate-y-[21vh] scale-95 sm:-translate-y-[23vh]'
+              : 'portrait:-translate-y-[24vh] landscape:-translate-y-[22vh] scale-95'
           }`}
         >
           {logoUrl ? (
@@ -524,7 +528,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
       <button
         type="button"
         onClick={finish}
-        className="absolute right-3 bottom-3 z-30 cursor-pointer rounded-xl border border-zinc-700/80 bg-black/80 px-3 py-1.5 text-xs font-semibold text-zinc-200 backdrop-blur-sm transition hover:border-orange-400 hover:text-white sm:right-6 sm:bottom-4"
+        className="absolute right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 cursor-pointer rounded-xl border border-zinc-700/80 bg-black/80 px-3 py-1.5 text-xs font-semibold text-zinc-200 backdrop-blur-sm transition hover:border-orange-400 hover:text-white sm:right-6 sm:bottom-4"
       >
         Skip Intro &rarr;
       </button>
