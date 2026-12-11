@@ -284,15 +284,15 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     const cleanedConfirm = confirmNewPin.trim();
 
     if (!cleanedCurrent) {
-      showError(new Error('Please enter your current Admin PIN.'));
+      showError(new Error('Please enter your current Admin password/PIN.'));
       return;
     }
     if (!isValidAdminPinFormat(cleanedNew)) {
-      showError(new Error('New Admin PIN must be 4 to 8 numeric digits.'));
+      showError(new Error('New Admin password/PIN must be 4 to 32 characters.'));
       return;
     }
     if (cleanedNew !== cleanedConfirm) {
-      showError(new Error('New PIN and confirmation PIN do not match.'));
+      showError(new Error('New password/PIN and confirmation do not match.'));
       return;
     }
 
@@ -304,7 +304,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
       setCurrentPin('');
       setNewPin('');
       setConfirmNewPin('');
-      showNotice('Admin PIN updated & synced.');
+      showNotice('Admin password/PIN updated & synced.');
     } catch (err) {
       showError(err);
     } finally {
@@ -651,7 +651,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
             <h3 className="text-sm font-bold tracking-wide text-white uppercase">
-              Admin Security &amp; PIN
+              Admin Security &amp; Password
             </h3>
             <span
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
@@ -660,7 +660,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                   : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
               }`}
             >
-              {settings?.admin_pin_hash ? 'Custom PIN Active' : 'Default PIN Active'}
+              {settings?.admin_pin_hash ? 'Custom Password Active' : 'Default PIN Active'}
             </span>
           </div>
 
@@ -694,8 +694,8 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         </div>
 
         <p className="text-xs text-zinc-400">
-          Protects the Recycle Bin. Re-entering the PIN is required when the browser tab is
-          closed/reopened or when navigating back from the Recycle Bin.
+          Protects the Recycle Bin personal space. Re-entering the password/PIN is required when
+          reopening the tab, navigating away from Recycle Bin, or after 15 minutes of inactivity.
         </p>
 
         <form
@@ -704,48 +704,45 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         >
           <div>
             <label className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-              Current PIN
+              Current Password / PIN
             </label>
             <input
               type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={8}
+              autoComplete="current-password"
+              maxLength={32}
               value={currentPin}
-              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-              placeholder="Current PIN"
+              onChange={(e) => setCurrentPin(e.target.value.slice(0, 32))}
+              placeholder="Current Password / PIN"
               className="timer-digits w-full rounded-xl border border-zinc-700 bg-[#060911] px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-              New PIN (4-8 Digits)
+              New Password (4-32 Chars)
             </label>
             <input
               type="password"
-              inputMode="numeric"
               autoComplete="new-password"
-              maxLength={8}
+              maxLength={32}
               value={newPin}
-              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-              placeholder="New PIN"
+              onChange={(e) => setNewPin(e.target.value.slice(0, 32))}
+              placeholder="New Password / PIN"
               className="timer-digits w-full rounded-xl border border-zinc-700 bg-[#060911] px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
-              Confirm New PIN
+              Confirm Password
             </label>
             <input
               type="password"
-              inputMode="numeric"
               autoComplete="new-password"
-              maxLength={8}
+              maxLength={32}
               value={confirmNewPin}
-              onChange={(e) => setConfirmNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-              placeholder="Repeat New PIN"
+              onChange={(e) => setConfirmNewPin(e.target.value.slice(0, 32))}
+              placeholder="Repeat New Password"
               className="timer-digits w-full rounded-xl border border-zinc-700 bg-[#060911] px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
             />
           </div>
@@ -756,7 +753,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-md shadow-emerald-950/50 transition hover:brightness-110 disabled:opacity-50"
           >
             <KeyRound className="h-3.5 w-3.5" />
-            <span>{savingPin ? 'Updating...' : 'Update PIN'}</span>
+            <span>{savingPin ? 'Updating...' : 'Update Password'}</span>
           </button>
         </form>
       </section>

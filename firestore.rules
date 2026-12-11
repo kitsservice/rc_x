@@ -1,6 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Counter operations run without Firebase sign-in; only the Admin Personal Space
+    // (Recycle Bin) requires Admin sign-in in the UI.
+    // NOTE: To also lock Firestore server-side to your single Admin UID, require sign-in
+    // at app startup and change `if true` below to `if isAdmin()`.
+    //
+    // function isAdmin() {
+    //   return request.auth != null
+    //     && request.auth.uid == 'REPLACE_WITH_YOUR_FIREBASE_ADMIN_UID';
+    // }
+
     match /rc_cars/{docId} {
       allow read, write: if true;
     }

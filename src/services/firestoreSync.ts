@@ -607,11 +607,15 @@ export async function allocateNextId(
   }
 }
 
+function canWriteCloud(): boolean {
+  return Boolean(isFirebaseConfigured && db);
+}
+
 export function upsertEntityDoc<T extends { id: number }>(
   colKey: EntityCollectionKey,
   record: T
 ): void {
-  if (!isFirebaseConfigured || !db) return;
+  if (!canWriteCloud() || !db) return;
   beginWrite();
   void setDoc(doc(db, COLLECTIONS[colKey], String(record.id)), stripUndefined(record))
     .then(() => {
@@ -623,7 +627,7 @@ export function upsertEntityDoc<T extends { id: number }>(
 }
 
 export function deleteEntityDoc(colKey: EntityCollectionKey, id: number): void {
-  if (!isFirebaseConfigured || !db) return;
+  if (!canWriteCloud() || !db) return;
   beginWrite();
   void deleteDoc(doc(db, COLLECTIONS[colKey], String(id)))
     .then(() => {
@@ -635,7 +639,7 @@ export function deleteEntityDoc(colKey: EntityCollectionKey, id: number): void {
 }
 
 export function upsertSettingsDoc(settings: ApplicationSettings): void {
-  if (!isFirebaseConfigured || !db) return;
+  if (!canWriteCloud() || !db) return;
   beginWrite();
   void setDoc(doc(db, COLLECTIONS.meta, 'settings'), stripUndefined(settings))
     .then(() => {
@@ -647,7 +651,7 @@ export function upsertSettingsDoc(settings: ApplicationSettings): void {
 }
 
 export function upsertRecycleBinDoc(items: RecycleBinItem[]): void {
-  if (!isFirebaseConfigured || !db) return;
+  if (!canWriteCloud() || !db) return;
   beginWrite();
   void setDoc(doc(db, COLLECTIONS.meta, 'recycle_bin'), {
     items: stripUndefined(items),

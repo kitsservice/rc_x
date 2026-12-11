@@ -132,7 +132,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
   const handleDigit = (digit: string) => {
     if (isLockedOut) return;
     if (error) setError(null);
-    setPin((prev) => (prev.length < 8 ? `${prev}${digit}` : prev));
+    setPin((prev) => (prev.length < 32 ? `${prev}${digit}` : prev));
   };
 
   const handleBackspace = () => {
@@ -150,9 +150,9 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isLockedOut) return;
-    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 8);
+    const nextValue = e.target.value.slice(0, 32);
     if (error) setError(null);
-    setPin(digitsOnly);
+    setPin(nextValue);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -163,7 +163,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
       return;
     }
     if (!pin.trim()) {
-      triggerError('Please enter your Admin PIN.');
+      triggerError('Please enter your Admin password or PIN.');
       inputRef.current?.focus();
       return;
     }
@@ -184,7 +184,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
         writePinLockout(nextState);
         const remainingTries = MAX_FAILED_ATTEMPTS - nextCount;
         triggerError(
-          `Incorrect Admin PIN. ${remainingTries} attempt${remainingTries === 1 ? '' : 's'} left before cooldown.`
+          `Incorrect Admin password. ${remainingTries} attempt${remainingTries === 1 ? '' : 's'} left before cooldown.`
         );
       }
       inputRef.current?.focus();
@@ -227,7 +227,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
           Unlock {targetLabel}
         </h2>
         <p className="mt-1 text-xs text-zinc-400">
-          Enter your admin PIN to access this section for this browser session.
+          Enter your admin password or PIN to access this personal space.
         </p>
       </div>
 
@@ -237,16 +237,14 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
             <input
               ref={inputRef}
               type={showPin ? 'text' : 'password'}
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="off"
-              maxLength={8}
+              autoComplete="current-password"
+              maxLength={32}
               value={pin}
               onChange={handleInputChange}
               disabled={isLockedOut}
-              placeholder={isLockedOut ? `Locked (${remainingLockSeconds}s)` : 'Enter 4-8 digit PIN'}
-              aria-label="Admin PIN"
-              className="timer-digits w-full rounded-xl border border-zinc-700/90 bg-[#060911] py-3 pr-11 pl-4 text-center text-lg font-black tracking-[0.35em] text-white placeholder:text-xs placeholder:font-semibold placeholder:tracking-normal placeholder:text-zinc-500 outline-none transition focus:border-orange-500 focus:shadow-[0_0_0_3px_rgba(255,122,24,0.15)] disabled:cursor-not-allowed disabled:opacity-50"
+              placeholder={isLockedOut ? `Locked (${remainingLockSeconds}s)` : 'Enter Admin Password / PIN'}
+              aria-label="Admin Password"
+              className="timer-digits w-full rounded-xl border border-zinc-700/90 bg-[#060911] py-3 pr-11 pl-4 text-center text-base font-bold tracking-widest text-white placeholder:text-xs placeholder:font-semibold placeholder:tracking-normal placeholder:text-zinc-500 outline-none transition focus:border-orange-500 focus:shadow-[0_0_0_3px_rgba(255,122,24,0.15)] disabled:cursor-not-allowed disabled:opacity-50"
             />
             <button
               type="button"

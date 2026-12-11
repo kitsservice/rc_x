@@ -68,6 +68,8 @@ const VALID_TABS: readonly AppTab[] = [
   'settings',
   'recycle-bin'
 ];
+const ADMIN_INACTIVITY_LOCK_MS = 15 * 60 * 1000;
+
 const ADMIN_PROTECTED_TABS = new Set<AppTab>(['recycle-bin']);
 const ADMIN_TAB_LABELS: Record<'recycle-bin', string> = {
   'recycle-bin': 'Recycle Bin'
@@ -447,6 +449,30 @@ export const App: React.FC = () => {
   }, [lockAdminSession]);
 
   useEffect(() => {
+    if (!isAdminUnlocked) return;
+    let timer = window.setTimeout(() => {
+      lockAdminSession(false);
+      setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? 'dashboard' : prev));
+    }, ADMIN_INACTIVITY_LOCK_MS);
+
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        lockAdminSession(false);
+        setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? 'dashboard' : prev));
+      }, ADMIN_INACTIVITY_LOCK_MS);
+    };
+
+    window.addEventListener('pointerdown', resetTimer, { passive: true });
+    window.addEventListener('keydown', resetTimer, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', resetTimer);
+      window.removeEventListener('keydown', resetTimer);
+    };
+  }, [isAdminUnlocked, lockAdminSession]);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
       const nextHash = `#${activeTab}`;
@@ -465,6 +491,16 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleHashChange = () => {
       const hashTab = window.location.hash.replace(/^#/, '');
+      if (activeTabRef.current === 'recycle-bin' && hashTab !== 'recycle-bin') {
+        syncTabsForTarget('dashboard');
+        setActiveTab('dashboard');
+        try {
+          window.history.replaceState(null, '', '#dashboard');
+        } catch {
+          // Ignore history access errors
+        }
+        return;
+      }
       if (isValidAppTab(hashTab)) {
         syncTabsForTarget(hashTab);
         setActiveTab(hashTab);
@@ -1319,7 +1355,7 @@ export const App: React.FC = () => {
                 onRestore={handleRestoreRecycleBinItem}
                 onDeleteForever={handleDeleteForeverRecycleBinItem}
                 onEmptyBin={handleEmptyRecycleBin}
-                onBackToSettings={() => handleNavigate('settings')}
+                onBackToDashboard={() => handleNavigate('dashboard')}
                 onNotify={notify}
                 onConfirm={requestConfirm}
               />

@@ -92,7 +92,8 @@ function sha256Hex(ascii: string): string {
 }
 
 export function isValidAdminPinFormat(pin: string): boolean {
-  return /^\d{4,8}$/.test(pin.trim());
+  const cleaned = pin.trim();
+  return cleaned.length >= 4 && cleaned.length <= 32;
 }
 
 export function hashAdminPin(pin: string): string {

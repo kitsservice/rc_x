@@ -1263,11 +1263,11 @@ export const hubStore = {
     ensureSeeded();
     const existing = await this.getSettings();
     if (!verifyAdminPin(currentPin, existing.admin_pin_hash)) {
-      throw new Error('Current Admin PIN is incorrect.');
+      throw new Error('Current Admin password/PIN is incorrect.');
     }
     const cleanedNew = newPin.trim();
     if (!isValidAdminPinFormat(cleanedNew)) {
-      throw new Error('New Admin PIN must be 4 to 8 digits.');
+      throw new Error('New Admin password/PIN must be 4 to 32 characters.');
     }
     const updated: ApplicationSettings = {
       ...existing,

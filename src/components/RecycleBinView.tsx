@@ -22,7 +22,7 @@ interface RecycleBinViewProps {
   onRestore: (recycleId: string) => Promise<RecycleBinItem>;
   onDeleteForever: (recycleId: string) => Promise<void>;
   onEmptyBin: () => Promise<void>;
-  onBackToSettings: () => void;
+  onBackToDashboard: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
   onConfirm: (options: ConfirmDialogOptions) => Promise<boolean>;
 }
@@ -82,7 +82,7 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = React.memo(({
   onRestore,
   onDeleteForever,
   onEmptyBin,
-  onBackToSettings,
+  onBackToDashboard,
   onNotify,
   onConfirm
 }) => {
@@ -210,11 +210,12 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = React.memo(({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onBackToSettings}
+            onClick={onBackToDashboard}
+            title="Lock Admin & return to Dashboard"
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-[#0A0E18] px-3.5 py-2 text-xs font-bold text-zinc-200 transition hover:border-zinc-500 hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back</span>
+            <span>Back to Dashboard</span>
           </button>
 
           <button
