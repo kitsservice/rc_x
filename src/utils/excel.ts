@@ -1,8 +1,103 @@
+export type ExcelDateCellType = 'date' | 'datetime' | 'time';
+
+export interface ExcelTypedCell {
+  type: ExcelDateCellType;
+  value: number | string | Date | null | undefined;
+}
+
+export type ExcelCellValue =
+  | string
+  | number
+  | boolean
+  | Date
+  | ExcelTypedCell
+  | null
+  | undefined;
+
 export interface ExcelSheetInput {
   name: string;
-  rows: Array<Array<string | number | null | undefined>>;
+  rows: Array<Array<ExcelCellValue>>;
   hasHeader?: boolean;
   highlightLastRow?: boolean;
+}
+
+export function excelDateCell(value: number | string | Date | null | undefined): ExcelTypedCell {
+  return { type: 'date', value };
+}
+
+export function excelDateTimeCell(value: number | string | Date | null | undefined): ExcelTypedCell {
+  return { type: 'datetime', value };
+}
+
+export function excelTimeCell(value: number | string | Date | null | undefined): ExcelTypedCell {
+  return { type: 'time', value };
+}
+
+const MS_PER_DAY = 86_400_000;
+// Excel 1900 date system epoch (accounting for Excel's 1900 leap-year offset)
+const EXCEL_EPOCH_UTC_MS = Date.UTC(1899, 11, 30, 0, 0, 0, 0);
+const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isExcelTypedCell(val: ExcelCellValue): val is ExcelTypedCell {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    !(val instanceof Date) &&
+    'type' in val &&
+    (val.type === 'date' || val.type === 'datetime' || val.type === 'time')
+  );
+}
+
+function toExcelSerial(
+  raw: number | string | Date | null | undefined,
+  kind: ExcelDateCellType
+): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    const match = DATE_KEY_RE.exec(trimmed);
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      if (kind === 'time') return 0;
+      return (Date.UTC(y, m - 1, d, 0, 0, 0, 0) - EXCEL_EPOCH_UTC_MS) / MS_PER_DAY;
+    }
+    const parsed = Date.parse(trimmed);
+    if (!Number.isFinite(parsed)) return null;
+    raw = parsed;
+  }
+
+  const date = raw instanceof Date ? raw : new Date(raw);
+  const ms = date.getTime();
+  if (!Number.isFinite(ms)) return null;
+
+  if (kind === 'date') {
+    const utcDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+    return (utcDay - EXCEL_EPOCH_UTC_MS) / MS_PER_DAY;
+  }
+
+  if (kind === 'time') {
+    const dayFraction =
+      (date.getHours() * 3600 +
+        date.getMinutes() * 60 +
+        date.getSeconds() +
+        date.getMilliseconds() / 1000) /
+      86400;
+    return dayFraction;
+  }
+
+  const utcWallClock = Date.UTC(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+    date.getMilliseconds()
+  );
+  return (utcWallClock - EXCEL_EPOCH_UTC_MS) / MS_PER_DAY;
 }
 
 const CRC_TABLE = (() => {
@@ -37,6 +132,12 @@ const XML_ENTITIES: Record<string, string> = {
   '"': '&quot;',
   "'": '&apos;'
 };
+
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
+function sanitizeFormulaCell(value: string): string {
+  return FORMULA_PREFIX_RE.test(value) ? `'${value}` : value;
+}
 
 function escapeXml(value: string): string {
   const safe = XML_INVALID_CTRL_RE.test(value)
@@ -73,6 +174,12 @@ function sanitizeSheetName(name: string, index: number): string {
   return cleaned || `Sheet${index + 1}`;
 }
 
+const DATE_STYLE_MAP: Record<ExcelDateCellType, { normal: number; total: number; width: number }> = {
+  date: { normal: 3, total: 6, width: 15 },
+  datetime: { normal: 4, total: 7, width: 27 },
+  time: { normal: 5, total: 8, width: 15 }
+};
+
 function buildWorksheetXml(sheet: ExcelSheetInput): string {
   const { rows, hasHeader = true, highlightLastRow = false } = sheet;
   let maxCols = 0;
@@ -95,12 +202,26 @@ function buildWorksheetXml(sheet: ExcelSheetInput): string {
       const val = row[colIdx];
       const ref = `${colLetter(colIdx)}${rowNum}`;
 
-      if (typeof val === 'number' && Number.isFinite(val)) {
+      if (val instanceof Date || isExcelTypedCell(val)) {
+        const kind: ExcelDateCellType = val instanceof Date ? 'datetime' : val.type;
+        const serial = toExcelSerial(val instanceof Date ? val : val.value, kind);
+        if (serial !== null && Number.isFinite(serial)) {
+          const meta = DATE_STYLE_MAP[kind];
+          const dateStyleId = isHeader ? 1 : isTotal ? meta.total : meta.normal;
+          if (meta.width > colWidths[colIdx]) colWidths[colIdx] = meta.width;
+          cellParts[colIdx] = `<c r="${ref}" s="${dateStyleId}" t="n"><v>${serial}</v></c>`;
+        } else {
+          cellParts[colIdx] = `<c r="${ref}" s="${styleId}" t="inlineStr"><is><t></t></is></c>`;
+        }
+      } else if (typeof val === 'number' && Number.isFinite(val)) {
         const len = String(val).length;
         if (len + 4 > colWidths[colIdx]) colWidths[colIdx] = Math.min(44, len + 4);
         cellParts[colIdx] = `<c r="${ref}" s="${styleId}" t="n"><v>${val}</v></c>`;
+      } else if (typeof val === 'boolean') {
+        cellParts[colIdx] = `<c r="${ref}" s="${styleId}" t="b"><v>${val ? 1 : 0}</v></c>`;
       } else {
-        const str = val === null || val === undefined ? '' : String(val);
+        const rawStr = val === null || val === undefined ? '' : String(val);
+        const str = sanitizeFormulaCell(rawStr);
         if (str.length + 4 > colWidths[colIdx]) colWidths[colIdx] = Math.min(44, str.length + 4);
         cellParts[colIdx] = `<c r="${ref}" s="${styleId}" t="inlineStr"><is><t>${escapeXml(str)}</t></is></c>`;
       }
@@ -127,6 +248,11 @@ function buildWorksheetXml(sheet: ExcelSheetInput): string {
 
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="3">
+    <numFmt numFmtId="164" formatCode="dd-mmm-yyyy"/>
+    <numFmt numFmtId="165" formatCode="dd-mmm-yyyy hh:mm:ss AM/PM"/>
+    <numFmt numFmtId="166" formatCode="hh:mm:ss AM/PM"/>
+  </numFmts>
   <fonts count="3">
     <font><sz val="11"/><name val="Calibri"/></font>
     <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
@@ -151,10 +277,16 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="3">
+  <cellXfs count="9">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
     <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+    <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+    <xf numFmtId="164" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+    <xf numFmtId="165" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+    <xf numFmtId="166" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
   </cellXfs>
 </styleSheet>`;
 

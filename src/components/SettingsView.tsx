@@ -8,10 +8,13 @@ import {
   Download,
   Flag,
   ImagePlus,
+  KeyRound,
+  Lock,
   Plus,
   RotateCcw,
   Save,
   Settings,
+  ShieldCheck,
   Trash2,
   Volume2
 } from 'lucide-react';
@@ -28,6 +31,7 @@ import type {
   SettingsUpdateInput
 } from '../types';
 import { CAR_IMAGE_PRESETS, DEFAULT_RACING_TRACKS, getCarImage } from '../utils/cars';
+import { isValidAdminPinFormat } from '../utils/auth';
 import { playAlertSound } from '../utils/sound';
 import type { ConfirmDialogOptions } from './ui/ConfirmModal';
 import { ThemedSelect, type SelectOption } from './ui/ThemedSelect';
@@ -65,6 +69,11 @@ interface SettingsViewProps {
   ) => Promise<void>;
   onDeleteCafeMenuItem: (categoryId: number, itemId: number) => Promise<void>;
   onExportBackup: () => string;
+  onUpdateAdminPin: (currentPin: string, newPin: string) => Promise<void>;
+  onLockAdmin: () => void;
+  isAdminUnlocked: boolean;
+  recycleBinCount: number;
+  onOpenRecycleBin: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
   onConfirm: (options: ConfirmDialogOptions) => Promise<boolean>;
 }
@@ -93,6 +102,11 @@ const DEFAULT_RATES_BY_NAME: Record<string, number> = Object.fromEntries(
 );
 
 const MAX_LOGO_BYTES = 512 * 1024;
+const ALLOWED_LOGO_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp'
+]);
 
 export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   settings,
@@ -111,13 +125,24 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   onUpdateCafeMenuItem,
   onDeleteCafeMenuItem,
   onExportBackup,
+  onUpdateAdminPin,
+  onLockAdmin,
+  isAdminUnlocked,
+  recycleBinCount,
+  onOpenRecycleBin,
   onNotify,
   onConfirm
 }) => {
   const [subPage, setSubPage] = useState<SettingsSubPage>(getInitialSettingsSubPage);
-  const [businessName, setBusinessName] = useState(settings?.business_name || 'RC RACING HUB');
+  const [businessName, setBusinessName] = useState(
+    settings?.business_name && settings.business_name !== 'RC RACING HUB'
+      ? settings.business_name
+      : 'RC X FACTOR'
+  );
   const [tagline, setTagline] = useState(
-    settings?.business_tagline || 'Track Time  •  Play More  •  Have Fun'
+    settings?.business_tagline && settings.business_tagline !== 'Track Time  •  Play More  •  Have Fun'
+      ? settings.business_tagline
+      : 'THE ULTIMATE RC RACING CLUB'
   );
   const [logoDataUrl, setLogoDataUrl] = useState(settings?.logo_data_url || '');
   const [alertSound, setAlertSound] = useState<AlertSoundPreset>(
@@ -147,6 +172,12 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   // Add Cafe Category form
   const [newCafeCategory, setNewCafeCategory] = useState('');
 
+  // Admin PIN form
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmNewPin, setConfirmNewPin] = useState('');
+  const [savingPin, setSavingPin] = useState(false);
+
   const handleSelectSubPage = (page: SettingsSubPage) => {
     setSubPage(page);
     try {
@@ -163,8 +194,16 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
   useEffect(() => {
     if (!settings) return;
-    setBusinessName(settings.business_name);
-    setTagline(settings.business_tagline);
+    setBusinessName(
+      settings.business_name && settings.business_name !== 'RC RACING HUB'
+        ? settings.business_name
+        : 'RC X FACTOR'
+    );
+    setTagline(
+      settings.business_tagline && settings.business_tagline !== 'Track Time  •  Play More  •  Have Fun'
+        ? settings.business_tagline
+        : 'THE ULTIMATE RC RACING CLUB'
+    );
     setLogoDataUrl(settings.logo_data_url || '');
     setAlertSound(settings.alert_sound);
     setAlertVolume(settings.alert_volume);
@@ -188,15 +227,21 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (!ALLOWED_LOGO_MIME_TYPES.has(file.type)) {
+      setErrorNotice('Please select a PNG, JPG, or WebP image.');
+      return;
+    }
     if (file.size > MAX_LOGO_BYTES) {
       setErrorNotice('Logo image must be 512 KB or smaller.');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
         setLogoDataUrl(reader.result);
         setErrorNotice(null);
+      } else {
+        setErrorNotice('Invalid image file.');
       }
     };
     reader.onerror = () => {
@@ -212,7 +257,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     setErrorNotice(null);
     try {
       await onSaveSettings({
-        business_name: businessName.trim() || 'RC RACING HUB',
+        business_name: businessName.trim() || 'RC X FACTOR',
         business_tagline: tagline.trim(),
         logo_data_url: logoDataUrl,
         alert_sound: alertSound,
@@ -230,6 +275,41 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   const handleBackup = () => {
     const filename = onExportBackup();
     showNotice(`Downloaded Excel workbook: ${filename}`);
+  };
+
+  const handleUpdatePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedCurrent = currentPin.trim();
+    const cleanedNew = newPin.trim();
+    const cleanedConfirm = confirmNewPin.trim();
+
+    if (!cleanedCurrent) {
+      showError(new Error('Please enter your current Admin PIN.'));
+      return;
+    }
+    if (!isValidAdminPinFormat(cleanedNew)) {
+      showError(new Error('New Admin PIN must be 4 to 8 numeric digits.'));
+      return;
+    }
+    if (cleanedNew !== cleanedConfirm) {
+      showError(new Error('New PIN and confirmation PIN do not match.'));
+      return;
+    }
+
+    setSavingPin(true);
+    setSavedNotice(null);
+    setErrorNotice(null);
+    try {
+      await onUpdateAdminPin(cleanedCurrent, cleanedNew);
+      setCurrentPin('');
+      setNewPin('');
+      setConfirmNewPin('');
+      showNotice('Admin PIN updated & synced.');
+    } catch (err) {
+      showError(err);
+    } finally {
+      setSavingPin(false);
+    }
   };
 
   const handleCarStatusChange = async (car: RacingCar, status: CarStatus) => {
@@ -452,7 +532,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 Sidebar Brand Logo
               </div>
               <div className="text-[11px] text-zinc-500">
-                PNG, JPG, WebP, or SVG (max 512 KB). Remember to click Save Settings.
+                PNG, JPG, or WebP (max 512 KB). Remember to click Save Settings.
               </div>
             </div>
           </div>
@@ -461,7 +541,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             <input
               ref={logoInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              accept="image/png,image/jpeg,image/webp"
               onChange={handleLogoUpload}
               className="hidden"
             />
@@ -564,6 +644,122 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
           </button>
         </div>
       </form>
+
+      {/* Admin Security & PIN */}
+      <section className="rounded-2xl border border-zinc-700/70 bg-[#0A0E18]/92 p-4 space-y-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <h3 className="text-sm font-bold tracking-wide text-white uppercase">
+              Admin Security &amp; PIN
+            </h3>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                settings?.admin_pin_hash
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+              }`}
+            >
+              {settings?.admin_pin_hash ? 'Custom PIN Active' : 'Default PIN Active'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenRecycleBin}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-[#060911] px-3 py-1.5 text-xs font-bold text-zinc-200 transition hover:border-amber-500/50 hover:text-amber-300"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-amber-400" />
+              <span>Recycle Bin</span>
+              {isAdminUnlocked && recycleBinCount > 0 && (
+                <span className="timer-digits rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-black text-amber-300">
+                  {recycleBinCount}
+                </span>
+              )}
+              {!isAdminUnlocked && <Lock className="h-3 w-3 text-zinc-500" />}
+            </button>
+
+            {isAdminUnlocked && (
+              <button
+                type="button"
+                onClick={onLockAdmin}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-[#060911] px-3 py-1.5 text-xs font-bold text-zinc-200 transition hover:border-orange-500/50 hover:text-orange-300"
+              >
+                <Lock className="h-3.5 w-3.5 text-orange-400" />
+                <span>Lock Admin Now</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <p className="text-xs text-zinc-400">
+          Protects the Recycle Bin. Re-entering the PIN is required when the browser tab is
+          closed/reopened or when navigating back from the Recycle Bin.
+        </p>
+
+        <form
+          onSubmit={(e) => void handleUpdatePinSubmit(e)}
+          className="grid grid-cols-1 gap-3 border-t border-zinc-800 pt-4 sm:grid-cols-4 sm:items-end"
+        >
+          <div>
+            <label className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
+              Current PIN
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={8}
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+              placeholder="Current PIN"
+              className="timer-digits w-full rounded-xl border border-zinc-700 bg-[#060911] px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
+              New PIN (4-8 Digits)
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              maxLength={8}
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+              placeholder="New PIN"
+              className="timer-digits w-full rounded-xl border border-zinc-700 bg-[#060911] px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
+              Confirm New PIN
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              maxLength={8}
+              value={confirmNewPin}
+              onChange={(e) => setConfirmNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+              placeholder="Repeat New PIN"
+              className="timer-digits w-full rounded-xl border border-zinc-700 bg-[#060911] px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingPin}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-md shadow-emerald-950/50 transition hover:brightness-110 disabled:opacity-50"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span>{savingPin ? 'Updating...' : 'Update PIN'}</span>
+          </button>
+        </form>
+      </section>
 
       {/* RC Car Fleet Management */}
       <section className="rounded-2xl border border-zinc-700/70 bg-[#0A0E18]/92 p-4 space-y-4 sm:p-6">
@@ -953,7 +1149,7 @@ const CafeCategoryCard: React.FC<CafeCategoryCardProps> = React.memo(({
               void (async () => {
                 const ok = await onConfirm({
                   title: 'Delete Cafe Category?',
-                  message: `Remove "${category.name}" and its ${category.items.length} menu item(s)?`,
+                  message: `Delete "${category.name}" and its ${category.items.length} menu item(s)?`,
                   confirmLabel: 'Delete Category'
                 });
                 if (!ok) return;
@@ -1131,7 +1327,7 @@ const CafeMenuItemRow: React.FC<CafeMenuItemRowProps> = React.memo(({
           void (async () => {
             const ok = await onConfirm({
               title: 'Delete Menu Item?',
-              message: `Remove "${item.name}" from this category?`,
+              message: `Delete "${item.name}" from this category?`,
               confirmLabel: 'Delete Item'
             });
             if (!ok) return;

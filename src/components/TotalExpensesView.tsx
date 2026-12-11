@@ -830,7 +830,7 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
     async (row: ExpenseRecord) => {
       const ok = await onConfirm({
         title: 'Delete Expense?',
-        message: `Remove ${row.expense_code} (${row.title} · ${formatInr(row.amount)})? This cannot be undone.`,
+        message: `Delete ${row.expense_code} (${row.title} · ${formatInr(row.amount)})?`,
         confirmLabel: 'Delete Expense'
       });
       if (!ok) return;
@@ -844,15 +844,10 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
   );
 
   const handleExportExcel = () => {
-    const targetDate =
-      datePreset === 'today'
-        ? formatLocalDateKey()
-        : datePreset === 'yesterday'
-          ? formatLocalDateKey(Date.now() - 24 * 60 * 60 * 1000)
-          : datePreset === 'custom'
-            ? customDate
-            : undefined;
-    const res = hubStore.exportExpensesExcel(targetDate);
+    const res = hubStore.exportExpensesExcel({
+      preset: datePreset,
+      customDate
+    });
     onNotify(
       `Exported ${res.filename} · Expenses ${formatInr(res.totalExpenses)}`,
       'success'

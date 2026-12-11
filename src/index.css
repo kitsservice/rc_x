@@ -199,6 +199,28 @@
   animation: badge-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes admin-pin-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+.animate-pin-shake {
+  animation: admin-pin-shake 0.34s ease-in-out;
+}
+
 @keyframes hud-shimmer {
   0% {
     transform: translateX(-120%);
@@ -348,9 +370,191 @@
   .animate-row-spawn,
   .animate-badge-pop,
   .animate-rc-logo,
-  .logo-shine-wrap::after {
+  .logo-shine-wrap::after,
+  .intro-horizon-flare,
+  .intro-logo-slam,
+  .intro-letter-drop,
+  .intro-sub-fade,
+  .intro-red-smoke-pulse,
+  .intro-launch-shake,
+  .intro-speed-zoom {
     animation: none !important;
   }
+  .qr-flip-card {
+    transition: none !important;
+  }
+}
+
+/* Startup Intro Splash Animations */
+.intro-checkered-corner {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.09) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.09) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.09) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.09) 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+  mask-image: radial-gradient(circle at 90% 10%, rgba(0, 0, 0, 0.88) 0%, transparent 65%);
+  -webkit-mask-image: radial-gradient(circle at 90% 10%, rgba(0, 0, 0, 0.88) 0%, transparent 65%);
+}
+
+@keyframes intro-horizon-flare {
+  0% {
+    transform: scaleX(0.05);
+    opacity: 0;
+  }
+  35% {
+    transform: scaleX(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.88;
+  }
+}
+
+.intro-horizon-flare {
+  animation: intro-horizon-flare 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes intro-logo-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.2) translateY(6px);
+    filter: blur(8px) brightness(1.65);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.98) translateY(0);
+    filter: blur(0px) brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0px) brightness(1);
+  }
+}
+
+.intro-logo-slam {
+  animation: intro-logo-slam 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes intro-letter-drop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -56px, 0) scale(1.08);
+    filter: blur(5px) brightness(1.65);
+  }
+  66% {
+    opacity: 1;
+    transform: translate3d(0, 4px, 0) scale(0.99);
+    filter: blur(0px) brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px) brightness(1);
+  }
+}
+
+.intro-letter-drop {
+  opacity: 0;
+  animation: intro-letter-drop 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes intro-sub-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    letter-spacing: 0.36em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.intro-sub-fade {
+  animation: intro-sub-fade 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes intro-red-smoke-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.06) translate3d(10px, -6px, 0);
+  }
+}
+
+.intro-red-smoke-pulse {
+  animation: intro-red-smoke-pulse 3.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes intro-launch-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  20% {
+    transform: translate3d(-4px, 3px, 0) scale(1.03);
+  }
+  40% {
+    transform: translate3d(4px, -3px, 0) scale(1.05);
+  }
+  60% {
+    transform: translate3d(-3px, -2px, 0) scale(1.06);
+  }
+  80% {
+    transform: translate3d(3px, 2px, 0) scale(1.04);
+  }
+}
+
+.intro-launch-shake {
+  animation: intro-launch-shake 0.55s ease-out both;
+  will-change: transform;
+}
+
+@keyframes intro-speed-zoom {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.08);
+  }
+}
+
+.intro-speed-zoom {
+  animation: intro-speed-zoom 8.2s ease-out forwards;
+  will-change: transform;
+}
+
+/* 3D Flip Card for Sidebar UPI QR */
+.qr-flip-scene {
+  perspective: 1000px;
+}
+
+.qr-flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.qr-flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.qr-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.qr-flip-back {
+  transform: rotateY(180deg);
 }
 
 ::-webkit-scrollbar {

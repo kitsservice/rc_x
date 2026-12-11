@@ -973,7 +973,7 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
     async (row: CafeRevenueRecord) => {
       const ok = await onConfirm({
         title: 'Delete Cafe Sale?',
-        message: `Remove ${row.entry_code} (${row.item_name} · ${formatInr(row.total_amount)})? This cannot be undone.`,
+        message: `Delete ${row.entry_code} (${row.item_name} · ${formatInr(row.total_amount)})?`,
         confirmLabel: 'Delete Sale'
       });
       if (!ok) return;
@@ -987,15 +987,10 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
   );
 
   const handleExportExcel = () => {
-    const targetDate =
-      datePreset === 'today'
-        ? formatLocalDateKey()
-        : datePreset === 'yesterday'
-          ? formatLocalDateKey(Date.now() - 24 * 60 * 60 * 1000)
-          : datePreset === 'custom'
-            ? customDate
-            : undefined;
-    const res = hubStore.exportCombinedRevenueExcel(targetDate);
+    const res = hubStore.exportCombinedRevenueExcel({
+      preset: datePreset,
+      customDate
+    });
     onNotify(
       `Exported ${res.filename} · Combined ${formatInr(res.combinedTotal)}`,
       'success'

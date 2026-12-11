@@ -19,6 +19,7 @@ import type {
   ExpenseRecord,
   RacingCar,
   RacingType,
+  RecycleBinItem,
   SessionRecord
 } from '../types';
 import { db, firebaseConfig, isFirebaseConfigured } from './firebase';
@@ -80,6 +81,8 @@ export interface LocalStorageAdapter {
   writeExpenses: (items: ExpenseRecord[]) => void;
   readSettings: () => ApplicationSettings | null;
   writeSettings: (settings: ApplicationSettings) => void;
+  readRecycleBin: () => RecycleBinItem[];
+  writeRecycleBin: (items: RecycleBinItem[]) => void;
   readSeq: () => SeqCounters | null;
   writeSeq: (seq: SeqCounters) => void;
   ensureSeeded: () => void;
@@ -354,6 +357,24 @@ function attachRealtimeListeners(adapter: LocalStorageAdapter): void {
       }
     })
   );
+
+  activeUnsubs.push(
+    onSnapshot(
+      doc(firestore, COLLECTIONS.meta, 'recycle_bin'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { items?: RecycleBinItem[] } | undefined;
+          if (Array.isArray(data?.items)) {
+            adapter.writeRecycleBin(data.items);
+            emitDataChange();
+          }
+        }
+      },
+      (err) => {
+        emitStatus({ state: 'error', errorMessage: formatFirestoreError(err) });
+      }
+    )
+  );
 }
 
 if (typeof window !== 'undefined') {
@@ -399,7 +420,8 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
         cafeMenuSnap,
         expensesSnap,
         settingsSnap,
-        seqSnap
+        seqSnap,
+        recycleBinSnap
       ] = await withTimeout(
         Promise.all([
           getDocs(collection(firestore, COLLECTIONS.cars)),
@@ -411,7 +433,8 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
           getDocs(collection(firestore, COLLECTIONS.cafeMenu)),
           getDocs(collection(firestore, COLLECTIONS.expenses)),
           getDoc(doc(firestore, COLLECTIONS.meta, 'settings')),
-          getDoc(doc(firestore, COLLECTIONS.meta, 'seq'))
+          getDoc(doc(firestore, COLLECTIONS.meta, 'seq')),
+          getDoc(doc(firestore, COLLECTIONS.meta, 'recycle_bin'))
         ]),
         7000
       );
@@ -443,6 +466,12 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
       }
       if (settingsSnap.exists()) {
         adapter.writeSettings(settingsSnap.data() as ApplicationSettings);
+      }
+      if (recycleBinSnap.exists()) {
+        const rbData = recycleBinSnap.data() as { items?: RecycleBinItem[] } | undefined;
+        if (Array.isArray(rbData?.items)) {
+          adapter.writeRecycleBin(rbData.items);
+        }
       }
 
       // Ensure defaults are seeded for anything missing in both Firestore and localStorage
@@ -478,6 +507,17 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
         const localSettings = adapter.readSettings();
         if (localSettings) {
           uploads.push(setDoc(doc(firestore, COLLECTIONS.meta, 'settings'), stripUndefined(localSettings)));
+        }
+      }
+      if (!recycleBinSnap.exists()) {
+        const localRecycleBin = adapter.readRecycleBin();
+        if (localRecycleBin.length > 0) {
+          uploads.push(
+            setDoc(doc(firestore, COLLECTIONS.meta, 'recycle_bin'), {
+              items: stripUndefined(localRecycleBin),
+              updated_at: new Date().toISOString()
+            })
+          );
         }
       }
 
@@ -598,6 +638,21 @@ export function upsertSettingsDoc(settings: ApplicationSettings): void {
   if (!isFirebaseConfigured || !db) return;
   beginWrite();
   void setDoc(doc(db, COLLECTIONS.meta, 'settings'), stripUndefined(settings))
+    .then(() => {
+      endWriteSuccess();
+    })
+    .catch((err) => {
+      endWriteError(err);
+    });
+}
+
+export function upsertRecycleBinDoc(items: RecycleBinItem[]): void {
+  if (!isFirebaseConfigured || !db) return;
+  beginWrite();
+  void setDoc(doc(db, COLLECTIONS.meta, 'recycle_bin'), {
+    items: stripUndefined(items),
+    updated_at: new Date().toISOString()
+  })
     .then(() => {
       endWriteSuccess();
     })

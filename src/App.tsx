@@ -8,18 +8,25 @@ import {
   Cloud,
   CloudOff,
   Download,
+  Lock,
   Plus,
   RefreshCw,
   Settings,
+  ShieldCheck,
+  Trash2,
+  Unlock,
   User,
   Volume2,
   VolumeX,
   X
 } from 'lucide-react';
+import { AdminLockScreen } from './components/AdminLockScreen';
 import { CafeRevenueView } from './components/CafeRevenueView';
 import { DashboardView } from './components/DashboardView';
 import { HeaderClock } from './components/HeaderClock';
+import { IntroSplash } from './components/IntroSplash';
 import { NewSessionView } from './components/NewSessionView';
+import { RecycleBinView } from './components/RecycleBinView';
 import { SettingsView } from './components/SettingsView';
 import { MobileBottomNav, Sidebar } from './components/Sidebar';
 import { TotalExpensesView } from './components/TotalExpensesView';
@@ -29,6 +36,7 @@ import {
   getCloudSyncStatus,
   hubStore,
   subscribeCloudSyncStatus,
+  subscribeRecycleBinChanges,
   subscribeStoreChanges,
   type CloudSyncStatus
 } from './services/hubStore';
@@ -42,10 +50,12 @@ import type {
   RacingCar,
   RacingType,
   RacingTypeInput,
+  RecycleBinItem,
   SessionRecord,
   SettingsUpdateInput
 } from './types';
 import { useLiveNow } from './utils/clock';
+import { readAdminSessionUnlocked, writeAdminSessionUnlocked } from './utils/auth';
 import { playAlertSound, playStartRaceChime, playWarningChime } from './utils/sound';
 import { computeSessionTimer } from './utils/timer';
 
@@ -55,8 +65,13 @@ const VALID_TABS: readonly AppTab[] = [
   'new-session',
   'cafe-revenue',
   'total-expenses',
-  'settings'
+  'settings',
+  'recycle-bin'
 ];
+const ADMIN_PROTECTED_TABS = new Set<AppTab>(['recycle-bin']);
+const ADMIN_TAB_LABELS: Record<'recycle-bin', string> = {
+  'recycle-bin': 'Recycle Bin'
+};
 
 function isValidAppTab(value: string | null | undefined): value is AppTab {
   return Boolean(value && (VALID_TABS as readonly string[]).includes(value));
@@ -153,13 +168,27 @@ SessionWatcher.displayName = 'SessionWatcher';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AppTab>(getInitialActiveTab);
-  const [mountedTabs, setMountedTabs] = useState<Set<AppTab>>(() => new Set([getInitialActiveTab()]));
+  const [showIntro, setShowIntro] = useState(true);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() => readAdminSessionUnlocked());
+  const [mountedTabs, setMountedTabs] = useState<Set<AppTab>>(() => {
+    const initial = getInitialActiveTab();
+    if (ADMIN_PROTECTED_TABS.has(initial) && !readAdminSessionUnlocked()) {
+      return new Set<AppTab>(['dashboard']);
+    }
+    return new Set<AppTab>([initial]);
+  });
+  const [unlockModal, setUnlockModal] = useState<{
+    open: boolean;
+    targetLabel: string;
+    afterUnlock?: () => void;
+  } | null>(null);
   const [stats, setStats] = useState<DashboardStats>(DEFAULT_STATS);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [recentSessions, setRecentSessions] = useState<SessionRecord[]>([]);
   const [cars, setCars] = useState<RacingCar[]>([]);
   const [racingTypes, setRacingTypes] = useState<RacingType[]>([]);
   const [cafeMenu, setCafeMenu] = useState<CafeMenuCategory[]>([]);
+  const [recycleBin, setRecycleBin] = useState<RecycleBinItem[]>([]);
   const [settings, setSettings] = useState<ApplicationSettings | null>(null);
   const [alertBannerSessions, setAlertBannerSessions] = useState<SessionRecord[]>([]);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -179,10 +208,12 @@ export const App: React.FC = () => {
   const sessionsRef = useRef<SessionRecord[]>([]);
   const carsRef = useRef<RacingCar[]>([]);
   const racingTypesRef = useRef<RacingType[]>([]);
+  const activeTabRef = useRef<AppTab>(activeTab);
   settingsRef.current = settings;
   sessionsRef.current = sessions;
   carsRef.current = cars;
   racingTypesRef.current = racingTypes;
+  activeTabRef.current = activeTab;
 
   const dismissToast = useCallback((id: number) => {
     const timer = toastTimersRef.current.get(id);
@@ -249,11 +280,12 @@ export const App: React.FC = () => {
   }, []);
 
   const refreshAllData = useCallback(async () => {
-    const [dash, carList, typeList, menuList, appSettings] = await Promise.all([
+    const [dash, carList, typeList, menuList, binItems, appSettings] = await Promise.all([
       hubStore.getDashboardData(),
       hubStore.getCars(),
       hubStore.getRacingTypes(),
       hubStore.getCafeMenu(),
+      hubStore.getRecycleBin(),
       hubStore.getSettings()
     ]);
     setStats(dash.stats);
@@ -262,6 +294,7 @@ export const App: React.FC = () => {
     setCars(carList);
     setRacingTypes(typeList);
     setCafeMenu(menuList);
+    setRecycleBin(binItems);
     setSettings(appSettings);
   }, []);
 
@@ -298,10 +331,16 @@ export const App: React.FC = () => {
         void refreshAllData();
       }
     });
+    const unsubRecycleBin = subscribeRecycleBinChanges(() => {
+      if (mounted) {
+        void hubStore.getRecycleBin().then(setRecycleBin);
+      }
+    });
     return () => {
       mounted = false;
       unsubStatus();
       unsubChanges();
+      unsubRecycleBin();
     };
   }, [refreshAllData]);
 
@@ -338,24 +377,85 @@ export const App: React.FC = () => {
     [refreshDashboardOnly]
   );
 
-  const handleNavigate = useCallback((tab: AppTab) => {
+  const lockAdminSession = useCallback((showToast = true) => {
+    writeAdminSessionUnlocked(false);
+    setIsAdminUnlocked(false);
+    setAdminMenuOpen(false);
+    setUnlockModal(null);
     setMountedTabs((prev) => {
-      if (prev.has(tab)) return prev;
-      const next = new Set(prev);
-      next.add(tab);
+      const next = new Set<AppTab>();
+      for (const tab of prev) {
+        if (!ADMIN_PROTECTED_TABS.has(tab)) next.add(tab);
+      }
+      if (next.size === 0) next.add('dashboard');
       return next;
     });
-    setActiveTab(tab);
-    setAdminMenuOpen(false);
-    mainScrollRef.current?.scrollTo({ top: 0 });
-  }, []);
+    if (showToast) {
+      notify('Admin session locked.', 'info');
+    }
+  }, [notify]);
+
+  const syncTabsForTarget = useCallback(
+    (targetTab: AppTab) => {
+      const leavingRecycleBin =
+        activeTabRef.current === 'recycle-bin' && targetTab !== 'recycle-bin' && isAdminUnlocked;
+
+      if (leavingRecycleBin) {
+        lockAdminSession(true);
+      }
+
+      if (!ADMIN_PROTECTED_TABS.has(targetTab) || (isAdminUnlocked && !leavingRecycleBin)) {
+        setMountedTabs((prev) => {
+          if (prev.has(targetTab)) return prev;
+          const next = new Set(prev);
+          next.add(targetTab);
+          return next;
+        });
+      }
+    },
+    [isAdminUnlocked, lockAdminSession]
+  );
+
+  const handleNavigate = useCallback(
+    (tab: AppTab) => {
+      syncTabsForTarget(tab);
+      setActiveTab(tab);
+      setAdminMenuOpen(false);
+      mainScrollRef.current?.scrollTo({ top: 0 });
+    },
+    [syncTabsForTarget]
+  );
+
+  const handleAdminUnlockSuccess = useCallback(() => {
+    writeAdminSessionUnlocked(true);
+    setIsAdminUnlocked(true);
+    setMountedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+    const pendingAction = unlockModal?.afterUnlock;
+    setUnlockModal(null);
+    notify('Admin access unlocked for this session.', 'success');
+    pendingAction?.();
+  }, [activeTab, notify, unlockModal]);
+
+  const handleLockAdmin = useCallback(() => {
+    lockAdminSession(true);
+    setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? 'dashboard' : prev));
+  }, [lockAdminSession]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
       const nextHash = `#${activeTab}`;
       if (window.location.hash !== nextHash) {
-        window.history.replaceState(null, '', nextHash);
+        if (activeTab === 'recycle-bin') {
+          window.history.pushState(null, '', nextHash);
+        } else {
+          window.history.replaceState(null, '', nextHash);
+        }
       }
     } catch {
       // Ignore storage/history access errors
@@ -366,18 +466,13 @@ export const App: React.FC = () => {
     const handleHashChange = () => {
       const hashTab = window.location.hash.replace(/^#/, '');
       if (isValidAppTab(hashTab)) {
-        setMountedTabs((prev) => {
-          if (prev.has(hashTab)) return prev;
-          const next = new Set(prev);
-          next.add(hashTab);
-          return next;
-        });
+        syncTabsForTarget(hashTab);
         setActiveTab(hashTab);
       }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
+  }, [syncTabsForTarget]);
 
   const handleStartBookingSession = useCallback(
     async (booking: BookingRecord, preferredCarId?: number) => {
@@ -591,6 +686,30 @@ export const App: React.FC = () => {
     setSettings(updated);
   }, []);
 
+  const handleUpdateAdminPin = useCallback(async (currentPin: string, newPin: string) => {
+    const updated = await hubStore.updateAdminPin(currentPin, newPin);
+    setSettings(updated);
+  }, []);
+
+  const handleRestoreRecycleBinItem = useCallback(
+    async (recycleId: string) => {
+      const restored = await hubStore.restoreRecycleBinItem(recycleId);
+      await refreshAllData();
+      return restored;
+    },
+    [refreshAllData]
+  );
+
+  const handleDeleteForeverRecycleBinItem = useCallback(async (recycleId: string) => {
+    await hubStore.permanentlyDeleteRecycleBinItem(recycleId);
+    setRecycleBin(await hubStore.getRecycleBin());
+  }, []);
+
+  const handleEmptyRecycleBin = useCallback(async () => {
+    await hubStore.emptyRecycleBin();
+    setRecycleBin([]);
+  }, []);
+
   const handleAddCar = useCallback(async (input: CarInput) => {
     await hubStore.addCar(input);
     setCars(await hubStore.getCars());
@@ -690,6 +809,10 @@ export const App: React.FC = () => {
     };
   }, [sessions, cars]);
 
+  const handleIntroComplete = useCallback(() => {
+    setShowIntro(false);
+  }, []);
+
   if (bootError) {
     return (
       <div
@@ -706,9 +829,11 @@ export const App: React.FC = () => {
 
   const isMuted = settings?.alert_sound === 'muted';
   const subtitle =
-    settings?.business_tagline && settings.business_tagline !== 'MOTORSPORT TIME CONTROL'
+    settings?.business_tagline &&
+    settings.business_tagline !== 'MOTORSPORT TIME CONTROL' &&
+    settings.business_tagline !== 'Track Time  •  Play More  •  Have Fun'
       ? settings.business_tagline
-      : 'Track Time  •  Play More  •  Have Fun';
+      : 'The Ultimate RC Racing Club  •  Race  •  Build  •  Explore';
 
   return (
     <div
@@ -722,12 +847,21 @@ export const App: React.FC = () => {
         onStatsTick={handleStatsTick}
       />
 
+      {showIntro && (
+        <IntroSplash
+          logoUrl={settings?.logo_data_url}
+          businessName={settings?.business_name}
+          onComplete={handleIntroComplete}
+        />
+      )}
+
       <Sidebar
         activeTab={activeTab}
         onSelectTab={handleNavigate}
         activeCount={activeCount}
         expiredCount={expiredCount}
         settings={settings}
+        isAdminUnlocked={isAdminUnlocked}
       />
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -879,37 +1013,98 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setAdminMenuOpen((v) => !v)}
                 aria-label="Admin menu"
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-zinc-700/80 bg-[#0E121D]/95 p-1 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 min-[360px]:pr-1.5 sm:h-9 sm:gap-2 sm:py-1 sm:pr-2.5 sm:pl-1.5"
+                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border bg-[#0E121D]/95 p-1 text-xs font-semibold text-zinc-100 transition min-[360px]:pr-1.5 sm:h-9 sm:gap-2 sm:py-1 sm:pr-2.5 sm:pl-1.5 ${
+                  isAdminUnlocked
+                    ? 'border-emerald-500/45 hover:border-emerald-400/70'
+                    : 'border-zinc-700/80 hover:border-zinc-500'
+                }`}
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow sm:h-6.5 sm:w-6.5">
-                  <User className="h-3.5 w-3.5" />
+                <span
+                  className={`flex h-6 w-6 items-center justify-center rounded-lg text-white shadow sm:h-6.5 sm:w-6.5 ${
+                    isAdminUnlocked
+                      ? 'bg-gradient-to-br from-emerald-500 to-teal-600'
+                      : 'bg-gradient-to-br from-orange-500 to-amber-600'
+                  }`}
+                >
+                  {isAdminUnlocked ? (
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  ) : (
+                    <User className="h-3.5 w-3.5" />
+                  )}
                 </span>
-                <span className="hidden sm:inline">Admin</span>
+                <span className="hidden sm:inline">
+                  {isAdminUnlocked ? 'Admin' : 'Admin Lock'}
+                </span>
                 <ChevronDown className="hidden h-3.5 w-3.5 text-zinc-400 min-[360px]:inline" />
               </button>
 
               {adminMenuOpen && (
-                <div className="absolute right-0 mt-2 w-52 rounded-xl border border-zinc-700/80 bg-[#0B0F1A]/98 p-1.5 shadow-2xl backdrop-blur-xl">
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-zinc-700/80 bg-[#0B0F1A]/98 p-1.5 shadow-2xl backdrop-blur-xl">
+                  {!isAdminUnlocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminMenuOpen(false);
+                        setUnlockModal({ open: true, targetLabel: 'Admin Controls' });
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10"
+                    >
+                      <Unlock className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Unlock Admin</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleNavigate('settings')}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-zinc-200 hover:bg-white/5"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-zinc-200 hover:bg-white/5"
                   >
-                    <Settings className="h-3.5 w-3.5 text-orange-400" />
-                    <span>Settings &amp; Fleet</span>
+                    <span className="flex items-center gap-2.5">
+                      <Settings className="h-3.5 w-3.5 text-orange-400" />
+                      <span>Settings &amp; Fleet</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('recycle-bin')}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-zinc-200 hover:bg-white/5"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Trash2 className="h-3.5 w-3.5 text-amber-400" />
+                      <span>Recycle Bin</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      {isAdminUnlocked && recycleBin.length > 0 && (
+                        <span className="timer-digits rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-black text-amber-300">
+                          {recycleBin.length}
+                        </span>
+                      )}
+                      {!isAdminUnlocked && <Lock className="h-3 w-3 text-zinc-500" />}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      const filename = hubStore.exportBackupFile();
                       setAdminMenuOpen(false);
+                      const filename = hubStore.exportBackupFile();
                       notify(`Exported backup workbook: ${filename}`, 'success');
                     }}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-zinc-200 hover:bg-white/5"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-zinc-200 hover:bg-white/5"
                   >
-                    <Download className="h-3.5 w-3.5 text-sky-400" />
-                    <span>Download All Excel</span>
+                    <span className="flex items-center gap-2.5">
+                      <Download className="h-3.5 w-3.5 text-sky-400" />
+                      <span>Download All Excel</span>
+                    </span>
                   </button>
+                  {isAdminUnlocked && (
+                    <button
+                      type="button"
+                      onClick={handleLockAdmin}
+                      className="mt-1 flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-t border-zinc-800/90 px-3 py-2.5 text-left text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
+                    >
+                      <Lock className="h-3.5 w-3.5 text-amber-400" />
+                      <span>Lock Admin</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1027,6 +1222,16 @@ export const App: React.FC = () => {
             </div>
           )}
 
+          {ADMIN_PROTECTED_TABS.has(activeTab) && !isAdminUnlocked && (
+            <AdminLockScreen
+              variant="page"
+              adminPinHash={settings?.admin_pin_hash}
+              targetLabel={ADMIN_TAB_LABELS[activeTab as 'recycle-bin']}
+              onUnlock={handleAdminUnlockSuccess}
+              onCancel={() => handleNavigate('dashboard')}
+            />
+          )}
+
           {mountedTabs.has('cafe-revenue') && (
             <div
               className={
@@ -1090,6 +1295,31 @@ export const App: React.FC = () => {
                 onUpdateCafeMenuItem={handleUpdateCafeMenuItem}
                 onDeleteCafeMenuItem={handleDeleteCafeMenuItem}
                 onExportBackup={handleExportBackup}
+                onUpdateAdminPin={handleUpdateAdminPin}
+                onLockAdmin={handleLockAdmin}
+                isAdminUnlocked={isAdminUnlocked}
+                recycleBinCount={recycleBin.length}
+                onOpenRecycleBin={() => handleNavigate('recycle-bin')}
+                onNotify={notify}
+                onConfirm={requestConfirm}
+              />
+            </div>
+          )}
+
+          {isAdminUnlocked && mountedTabs.has('recycle-bin') && (
+            <div
+              className={
+                activeTab === 'recycle-bin'
+                  ? 'animate-tab-enter min-h-full md:flex md:h-full md:flex-col'
+                  : 'hidden'
+              }
+            >
+              <RecycleBinView
+                items={recycleBin}
+                onRestore={handleRestoreRecycleBinItem}
+                onDeleteForever={handleDeleteForeverRecycleBinItem}
+                onEmptyBin={handleEmptyRecycleBin}
+                onBackToSettings={() => handleNavigate('settings')}
                 onNotify={notify}
                 onConfirm={requestConfirm}
               />
@@ -1103,6 +1333,7 @@ export const App: React.FC = () => {
           onSelectTab={handleNavigate}
           activeCount={activeCount}
           expiredCount={expiredCount}
+          isAdminUnlocked={isAdminUnlocked}
         />
 
         {/* Bottom Neon Horizon Trim (Desktop) */}
@@ -1110,6 +1341,16 @@ export const App: React.FC = () => {
           <div className="checkered-strip absolute right-0 top-0 bottom-0 w-64 opacity-70" />
         </div>
       </div>
+
+      {unlockModal?.open && (
+        <AdminLockScreen
+          variant="modal"
+          adminPinHash={settings?.admin_pin_hash}
+          targetLabel={unlockModal.targetLabel}
+          onUnlock={handleAdminUnlockSuccess}
+          onCancel={() => setUnlockModal(null)}
+        />
+      )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <ConfirmModal

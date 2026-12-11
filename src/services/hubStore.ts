@@ -10,6 +10,7 @@ import type {
   CreateSessionInput,
   CustomerRecord,
   DashboardStats,
+  DateFilterPreset,
   ExpenseInput,
   ExpenseRecord,
   HistoryFilterInput,
@@ -17,13 +18,20 @@ import type {
   RacingCar,
   RacingType,
   RacingTypeInput,
+  RecycleBinItem,
   SessionRecord,
   SettingsUpdateInput,
   StartupRecoveryResult
 } from '../types';
 import { DEFAULT_CAFE_MENU } from '../utils/cafeMenu';
 import { DEFAULT_RACING_TRACKS } from '../utils/cars';
-import { downloadExcelWorkbook } from '../utils/excel';
+import { hashAdminPin, isValidAdminPinFormat, verifyAdminPin } from '../utils/auth';
+import {
+  downloadExcelWorkbook,
+  excelDateCell,
+  excelDateTimeCell,
+  type ExcelCellValue
+} from '../utils/excel';
 import { formatLocalDateKey, formatTimeShort, getDateRangeBounds } from '../utils/timer';
 import {
   allocateNextId,
@@ -33,6 +41,7 @@ import {
   subscribeCloudSyncStatus,
   subscribeStoreChanges,
   upsertEntityDoc,
+  upsertRecycleBinDoc,
   upsertSettingsDoc,
   type CloudSyncStatus,
   type LocalStorageAdapter,
@@ -52,12 +61,27 @@ const KEYS = {
   cafeMenu: 'rc_hub_v1_cafe_menu',
   expenses: 'rc_hub_v1_expenses',
   settings: 'rc_hub_v1_settings',
+  recycleBin: 'rc_hub_v1_recycle_bin',
   seq: 'rc_hub_v1_seq'
 } as const;
 
 const memoryCache = new Map<string, unknown>();
+const recycleBinListeners = new Set<() => void>();
 let isSeeded = false;
 let typesHydratedFromCloud = false;
+
+export function subscribeRecycleBinChanges(listener: () => void): () => void {
+  recycleBinListeners.add(listener);
+  return () => {
+    recycleBinListeners.delete(listener);
+  };
+}
+
+function emitRecycleBinChange(): void {
+  for (const listener of recycleBinListeners) {
+    listener();
+  }
+}
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', () => {
@@ -66,8 +90,6 @@ if (typeof window !== 'undefined') {
   });
 }
 
-const exportDateFormatter = new Intl.DateTimeFormat(undefined);
-
 const STATUS_RANK: Record<SessionRecord['status'], number> = {
   RUNNING: 0,
   PAUSED: 1,
@@ -75,13 +97,87 @@ const STATUS_RANK: Record<SessionRecord['status'], number> = {
   STOPPED: 3
 };
 
+function pushToRecycleBin(entry: Omit<RecycleBinItem, 'id' | 'deleted_at'>): RecycleBinItem {
+  const existing = readJson<RecycleBinItem[]>(KEYS.recycleBin, []);
+  const item: RecycleBinItem = {
+    ...entry,
+    id: `${entry.entity_type}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    deleted_at: Date.now()
+  };
+  const next = [item, ...existing].slice(0, 500);
+  writeJson(KEYS.recycleBin, next);
+  upsertRecycleBinDoc(next);
+  emitRecycleBinChange();
+  return item;
+}
+
 function nowIso(): string {
   return new Date().toISOString();
 }
 
-function formatExportDateTime(ms: number | null | undefined): string {
-  if (!ms) return '';
-  return `${exportDateFormatter.format(ms)} ${formatTimeShort(ms)}`;
+export interface ExcelDateFilter {
+  preset?: DateFilterPreset;
+  customDate?: string;
+}
+
+interface ResolvedExcelDateRange {
+  startMs: number;
+  endMs: number;
+  fileLabel: string;
+  sheetLabel: string;
+}
+
+function resolveExcelDateRange(
+  dateOrFilter: string | ExcelDateFilter | undefined,
+  defaultPreset: DateFilterPreset
+): ResolvedExcelDateRange {
+  if (typeof dateOrFilter === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateOrFilter)) {
+    const { startMs, endMs } = getLocalDayBounds(dateOrFilter);
+    return { startMs, endMs, fileLabel: dateOrFilter, sheetLabel: dateOrFilter };
+  }
+
+  const filterObj =
+    typeof dateOrFilter === 'object' && dateOrFilter !== null ? dateOrFilter : undefined;
+  const preset: DateFilterPreset = filterObj?.preset ?? defaultPreset;
+
+  if (preset === 'today') {
+    const key = formatLocalDateKey(Date.now());
+    const { startMs, endMs } = getLocalDayBounds(key);
+    return { startMs, endMs, fileLabel: key, sheetLabel: key };
+  }
+  if (preset === 'yesterday') {
+    const now = new Date();
+    const key = formatLocalDateKey(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()
+    );
+    const { startMs, endMs } = getLocalDayBounds(key);
+    return { startMs, endMs, fileLabel: key, sheetLabel: key };
+  }
+  if (preset === 'custom') {
+    const custom = filterObj?.customDate;
+    const key =
+      custom && /^\d{4}-\d{2}-\d{2}$/.test(custom) ? custom : formatLocalDateKey(Date.now());
+    const { startMs, endMs } = getLocalDayBounds(key);
+    return { startMs, endMs, fileLabel: key, sheetLabel: key };
+  }
+  if (preset === 'last7days') {
+    const { startMs, endMs } = getDateRangeBounds('last7days');
+    const startKey = formatLocalDateKey(startMs);
+    const endKey = formatLocalDateKey(Date.now());
+    return {
+      startMs,
+      endMs,
+      fileLabel: `${startKey}_to_${endKey}`,
+      sheetLabel: 'Last 7 Days'
+    };
+  }
+
+  return {
+    startMs: 0,
+    endMs: Infinity,
+    fileLabel: 'all-time',
+    sheetLabel: 'All Dates'
+  };
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -100,8 +196,23 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson<T>(key: string, value: T): void {
-  memoryCache.set(key, value);
-  window.localStorage.setItem(key, JSON.stringify(value));
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    memoryCache.set(key, value);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'QuotaExceededError') {
+      throw new Error('Browser storage is full. Please export a backup or empty the Recycle Bin.');
+    }
+    throw err;
+  }
+}
+
+function getLocalDayBounds(dateStr: string): { startMs: number; endMs: number } {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return {
+    startMs: new Date(y, m - 1, d, 0, 0, 0, 0).getTime(),
+    endMs: new Date(y, m - 1, d + 1, 0, 0, 0, 0).getTime()
+  };
 }
 
 function ensureSeeded(): void {
@@ -168,8 +279,8 @@ function ensureSeeded(): void {
   if (!existingSettings) {
     writeJson<ApplicationSettings>(KEYS.settings, {
       id: 1,
-      business_name: 'RC RACING HUB',
-      business_tagline: 'Track Time  •  Play More  •  Have Fun',
+      business_name: 'RC X FACTOR',
+      business_tagline: 'THE ULTIMATE RC RACING CLUB',
       logo_data_url: '',
       alert_sound: 'race_horn',
       alert_volume: 0.85,
@@ -189,6 +300,9 @@ function ensureSeeded(): void {
   }
   if (!readJson<ExpenseRecord[] | null>(KEYS.expenses, null)) {
     writeJson<ExpenseRecord[]>(KEYS.expenses, []);
+  }
+  if (!readJson<RecycleBinItem[] | null>(KEYS.recycleBin, null)) {
+    writeJson<RecycleBinItem[]>(KEYS.recycleBin, []);
   }
   const existingCafeMenu = readJson<CafeMenuCategory[] | null>(KEYS.cafeMenu, null);
   let cafeCategoryCount = existingSeq?.cafeCategory ?? 0;
@@ -257,6 +371,8 @@ const syncAdapter: LocalStorageAdapter = {
   writeExpenses: (items) => writeJson(KEYS.expenses, items),
   readSettings: () => readJson<ApplicationSettings | null>(KEYS.settings, null),
   writeSettings: (settings) => writeJson(KEYS.settings, settings),
+  readRecycleBin: () => readJson<RecycleBinItem[]>(KEYS.recycleBin, []),
+  writeRecycleBin: (items) => writeJson(KEYS.recycleBin, items),
   readSeq: () => readJson<SeqCounters | null>(KEYS.seq, null),
   writeSeq: (seq) => writeJson(KEYS.seq, seq),
   ensureSeeded
@@ -427,6 +543,8 @@ export interface MergedRcRecord {
   car: string;
   startTime: string;
   endTime: string;
+  startedAtMs: number | null;
+  endedAtMs: number | null;
   status: string;
   timeMs: number;
 }
@@ -451,7 +569,12 @@ export function buildMergedRcRecords(
     const b = bookings[i];
     const linked = b.session_id ? sessionById.get(b.session_id) : undefined;
     if (linked) linkedSessionIds.add(linked.id);
-    const timeMs = linked ? linked.started_at : Date.parse(b.created_at);
+    const parsedCreated = Date.parse(b.created_at);
+    const timeMs = linked
+      ? linked.started_at
+      : Number.isFinite(parsedCreated)
+        ? parsedCreated
+        : 0;
     records.push({
       key: `b-${b.id}`,
       code: linked ? linked.session_code : b.booking_code,
@@ -462,6 +585,8 @@ export function buildMergedRcRecords(
       car: linked?.car_name ?? '',
       startTime: linked ? formatTimeShort(linked.started_at) : '',
       endTime: linked?.ended_at ? formatTimeShort(linked.ended_at) : '',
+      startedAtMs: linked ? linked.started_at : null,
+      endedAtMs: linked?.ended_at ?? null,
       status: linked ? linked.status : b.status,
       timeMs
     });
@@ -480,6 +605,8 @@ export function buildMergedRcRecords(
       car: s.car_name,
       startTime: formatTimeShort(s.started_at),
       endTime: s.ended_at ? formatTimeShort(s.ended_at) : '',
+      startedAtMs: s.started_at,
+      endedAtMs: s.ended_at ?? null,
       status: s.status,
       timeMs: s.started_at
     });
@@ -1099,8 +1226,8 @@ export const hubStore = {
     ensureSeeded();
     return readJson<ApplicationSettings>(KEYS.settings, {
       id: 1,
-      business_name: 'RC RACING HUB',
-      business_tagline: 'MOTORSPORT TIME CONTROL',
+      business_name: 'RC X FACTOR',
+      business_tagline: 'THE ULTIMATE RC RACING CLUB',
       logo_data_url: '',
       alert_sound: 'race_horn',
       alert_volume: 0.85,
@@ -1114,6 +1241,7 @@ export const hubStore = {
     const business_name = input.business_name.trim();
     if (!business_name) throw new Error('Business Name is required.');
 
+    const existing = await this.getSettings();
     const updated: ApplicationSettings = {
       id: 1,
       business_name,
@@ -1122,6 +1250,28 @@ export const hubStore = {
       alert_sound: input.alert_sound,
       alert_volume: input.alert_volume,
       warning_threshold_seconds: input.warning_threshold_seconds,
+      admin_pin_hash:
+        input.admin_pin_hash !== undefined ? input.admin_pin_hash : existing.admin_pin_hash,
+      updated_at: nowIso()
+    };
+    writeJson(KEYS.settings, updated);
+    upsertSettingsDoc(updated);
+    return updated;
+  },
+
+  async updateAdminPin(currentPin: string, newPin: string): Promise<ApplicationSettings> {
+    ensureSeeded();
+    const existing = await this.getSettings();
+    if (!verifyAdminPin(currentPin, existing.admin_pin_hash)) {
+      throw new Error('Current Admin PIN is incorrect.');
+    }
+    const cleanedNew = newPin.trim();
+    if (!isValidAdminPinFormat(cleanedNew)) {
+      throw new Error('New Admin PIN must be 4 to 8 digits.');
+    }
+    const updated: ApplicationSettings = {
+      ...existing,
+      admin_pin_hash: hashAdminPin(cleanedNew),
       updated_at: nowIso()
     };
     writeJson(KEYS.settings, updated);
@@ -1137,43 +1287,46 @@ export const hubStore = {
     const cafeOrders = readJson<CafeRevenueRecord[]>(KEYS.cafeOrders, []);
     const expenses = readJson<ExpenseRecord[]>(KEYS.expenses, []);
 
-    const sessionRows: Array<Array<string | number>> = [
-      ['Session ID', 'Customer Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'RC Car', 'Start Time', 'End Time', 'Status'],
+    const sessionRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Session ID', 'Customer Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'RC Car', 'Start Time', 'End Time', 'Status'],
       ...[...sessions]
         .sort((a, b) => b.started_at - a.started_at)
         .map((s) => [
+          excelDateCell(s.started_at),
           s.session_code,
           s.customer_name,
           s.racing_type_name,
           s.allocated_minutes,
           s.rate ?? 0,
           s.car_name,
-          formatExportDateTime(s.started_at),
-          formatExportDateTime(s.ended_at),
+          excelDateTimeCell(s.started_at),
+          excelDateTimeCell(s.ended_at),
           s.status
         ])
     ];
 
-    const bookingRows: Array<Array<string | number>> = [
-      ['Booking ID', 'Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'Status', 'Created At'],
+    const bookingRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Booking ID', 'Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'Status', 'Created At'],
       ...[...bookings]
         .sort((a, b) => b.id - a.id)
         .map((b) => [
+          excelDateCell(b.created_at),
           b.booking_code,
           b.customer_name,
           b.track_type,
           b.time_minutes,
           b.rate,
           b.status,
-          formatExportDateTime(Date.parse(b.created_at))
+          excelDateTimeCell(b.created_at)
         ])
     ];
 
-    const cafeRows: Array<Array<string | number>> = [
-      ['Entry ID', 'Item Name', 'Category', 'Customer', 'Qty', 'Unit Price (INR)', 'Total (INR)', 'Payment', 'Notes', 'Recorded At'],
+    const cafeRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Entry ID', 'Item Name', 'Category', 'Customer', 'Qty', 'Unit Price (INR)', 'Total (INR)', 'Payment', 'Notes', 'Recorded At'],
       ...[...cafeOrders]
         .sort((a, b) => b.recorded_at - a.recorded_at)
         .map((c) => [
+          excelDateCell(c.recorded_at),
           c.entry_code,
           c.item_name,
           c.category,
@@ -1183,15 +1336,16 @@ export const hubStore = {
           c.total_amount,
           c.payment_method,
           c.notes ?? '',
-          formatExportDateTime(c.recorded_at)
+          excelDateTimeCell(c.recorded_at)
         ])
     ];
 
-    const expenseRows: Array<Array<string | number>> = [
-      ['Expense ID', 'Title', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Recorded At'],
+    const expenseRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Expense ID', 'Title', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Recorded At'],
       ...[...expenses]
         .sort((a, b) => b.recorded_at - a.recorded_at)
         .map((e) => [
+          excelDateCell(e.recorded_at),
           e.expense_code,
           e.title,
           e.category,
@@ -1199,7 +1353,7 @@ export const hubStore = {
           e.amount,
           e.payment_method,
           e.notes ?? '',
-          formatExportDateTime(e.recorded_at)
+          excelDateTimeCell(e.recorded_at)
         ])
     ];
 
@@ -1248,7 +1402,7 @@ export const hubStore = {
     let totalCafeAmount = 0;
     let totalExpenseCount = 0;
     let totalExpenseAmount = 0;
-    const summaryRows: Array<Array<string | number>> = [
+    const summaryRows: Array<Array<ExcelCellValue>> = [
       ['Date', 'RC Records', 'RC Minutes', 'RC Revenue (INR)', 'Cafe Orders', 'Cafe Revenue (INR)', 'Combined Revenue (INR)', 'Expense Entries', 'Total Expenses (INR)', 'Net Profit (INR)']
     ];
     for (const [date, agg] of dailySorted) {
@@ -1261,7 +1415,7 @@ export const hubStore = {
       totalExpenseAmount += agg.expenseTotal;
       const dayRevenue = agg.rcRate + agg.cafeTotal;
       summaryRows.push([
-        date,
+        excelDateCell(date),
         agg.rcCount,
         agg.minutes,
         agg.rcRate,
@@ -1296,16 +1450,14 @@ export const hubStore = {
     ]);
   },
 
-  exportDailyReportExcel(dateStr?: string): { filename: string; count: number; totalRate: number } {
+  exportDailyReportExcel(
+    dateOrFilter?: string | ExcelDateFilter
+  ): { filename: string; count: number; totalRate: number } {
     ensureSeeded();
-    const targetDate =
-      dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
-        ? dateStr
-        : formatLocalDateKey(Date.now());
-
-    const [y, m, d] = targetDate.split('-').map(Number);
-    const dayStart = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
-    const dayEnd = new Date(y, m - 1, d + 1, 0, 0, 0, 0).getTime();
+    const { startMs: dayStart, endMs: dayEnd, fileLabel, sheetLabel } = resolveExcelDateRange(
+      dateOrFilter,
+      'today'
+    );
 
     const bookings = readJson<BookingRecord[]>(KEYS.bookings, []);
     const sessions = getAllSessions();
@@ -1315,29 +1467,30 @@ export const hubStore = {
 
     let totalMinutes = 0;
     let totalRate = 0;
-    const sheetRows: Array<Array<string | number>> = [
-      ['Code', 'Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'RC Car', 'Start Time', 'End Time', 'Status']
+    const sheetRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Code', 'Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'RC Car', 'Start Time', 'End Time', 'Status']
     ];
     for (const r of rows) {
       totalMinutes += r.minutes;
       totalRate += r.rate;
       sheetRows.push([
+        excelDateCell(r.timeMs),
         r.code,
         r.customer,
         r.track,
         r.minutes,
         r.rate,
         r.car,
-        r.startTime,
-        r.endTime,
+        excelDateTimeCell(r.startedAtMs),
+        excelDateTimeCell(r.endedAtMs),
         r.status
       ]);
     }
-    sheetRows.push(['TOTAL', `${rows.length} Records`, '', totalMinutes, totalRate, '', '', '', '']);
+    sheetRows.push(['TOTAL', `${rows.length} Records`, '', '', totalMinutes, totalRate, '', '', '', '']);
 
-    const filename = downloadExcelWorkbook(`rc-racing-data-${targetDate}.xlsx`, [
+    const filename = downloadExcelWorkbook(`rc-racing-data-${fileLabel}.xlsx`, [
       {
-        name: targetDate,
+        name: sheetLabel,
         rows: sheetRows,
         hasHeader: true,
         highlightLastRow: true
@@ -1394,6 +1547,7 @@ export const hubStore = {
   },
 
   async deleteBooking(bookingId: number): Promise<{ deletedSessionId?: number }> {
+    ensureSeeded();
     const list = readJson<BookingRecord[]>(KEYS.bookings, []);
     const target = list.find((b) => b.id === bookingId);
     writeJson(
@@ -1411,7 +1565,7 @@ export const hubStore = {
         deletedSessionId = byBooking?.id;
       }
 
-      if (!deletedSessionId) {
+      if (!deletedSessionId && target.status !== 'PENDING') {
         // Fallback for bookings started before session_id linking was added
         const matching = [...sessions]
           .reverse()
@@ -1423,12 +1577,30 @@ export const hubStore = {
         deletedSessionId = matching?.id;
       }
 
+      let linkedSession: SessionRecord | undefined;
       if (deletedSessionId !== undefined) {
+        linkedSession = sessions.find((s) => s.id === deletedSessionId);
         const filteredSessions = sessions.filter((s) => s.id !== deletedSessionId);
         if (filteredSessions.length !== sessions.length) {
           saveAllSessions(filteredSessions);
           deleteEntityDoc('sessions', deletedSessionId);
         }
+      }
+
+      pushToRecycleBin({
+        entity_type: 'booking',
+        code: target.booking_code,
+        title: `${target.customer_name} — ${target.track_type}`,
+        subtitle: `${target.time_minutes} min • ${target.status}${linkedSession ? ` (with ${linkedSession.session_code})` : ''}`,
+        amount: target.rate,
+        payload: {
+          type: 'booking',
+          booking: target,
+          linkedSession
+        }
+      });
+
+      if (deletedSessionId !== undefined) {
         return { deletedSessionId };
       }
     }
@@ -1437,6 +1609,7 @@ export const hubStore = {
   },
 
   async deleteSession(sessionId: number): Promise<void> {
+    ensureSeeded();
     const sessions = getAllSessions();
     const targetSession = sessions.find((s) => s.id === sessionId);
     saveAllSessions(sessions.filter((s) => s.id !== sessionId));
@@ -1460,14 +1633,31 @@ export const hubStore = {
       }
     }
 
+    const removedBookings: BookingRecord[] = [];
     if (filteredBookings.length !== bookings.length) {
       const keptIds = new Set(filteredBookings.map((b) => b.id));
       for (const b of bookings) {
         if (!keptIds.has(b.id)) {
+          removedBookings.push(b);
           deleteEntityDoc('bookings', b.id);
         }
       }
       writeJson(KEYS.bookings, filteredBookings);
+    }
+
+    if (targetSession) {
+      pushToRecycleBin({
+        entity_type: 'session',
+        code: targetSession.session_code,
+        title: `${targetSession.customer_name} — ${targetSession.racing_type_name}`,
+        subtitle: `${targetSession.allocated_minutes} min • ${targetSession.car_name} • ${targetSession.status}`,
+        amount: targetSession.rate,
+        payload: {
+          type: 'session',
+          session: targetSession,
+          linkedBookings: removedBookings
+        }
+      });
     }
   },
 
@@ -1519,12 +1709,27 @@ export const hubStore = {
   },
 
   async deleteCafeOrder(id: number): Promise<void> {
+    ensureSeeded();
     const list = readJson<CafeRevenueRecord[]>(KEYS.cafeOrders, []);
+    const target = list.find((c) => c.id === id);
     writeJson(
       KEYS.cafeOrders,
       list.filter((c) => c.id !== id)
     );
     deleteEntityDoc('cafeOrders', id);
+    if (target) {
+      pushToRecycleBin({
+        entity_type: 'cafe_order',
+        code: target.entry_code,
+        title: `${target.item_name} (x${target.quantity})`,
+        subtitle: `${target.category} • ${target.customer_name || 'Walk-in'} • ${target.payment_method}`,
+        amount: target.total_amount,
+        payload: {
+          type: 'cafe_order',
+          order: target
+        }
+      });
+    }
   },
 
   async getCafeMenu(): Promise<CafeMenuCategory[]> {
@@ -1583,11 +1788,24 @@ export const hubStore = {
   async deleteCafeCategory(id: number): Promise<void> {
     ensureSeeded();
     const list = readJson<CafeMenuCategory[]>(KEYS.cafeMenu, []);
+    const target = list.find((c) => c.id === id);
     writeJson(
       KEYS.cafeMenu,
       list.filter((c) => c.id !== id)
     );
     deleteEntityDoc('cafeMenu', id);
+    if (target) {
+      pushToRecycleBin({
+        entity_type: 'cafe_category',
+        code: `CAT-${target.id}`,
+        title: target.name,
+        subtitle: `Cafe menu category (${target.items.length} item${target.items.length === 1 ? '' : 's'})`,
+        payload: {
+          type: 'cafe_category',
+          category: target
+        }
+      });
+    }
   },
 
   async addCafeMenuItem(
@@ -1682,6 +1900,7 @@ export const hubStore = {
     const catIdx = list.findIndex((c) => c.id === categoryId);
     if (catIdx === -1) return;
     const cat = list[catIdx];
+    const targetItem = cat.items.find((i) => i.id === itemId);
     const updatedCat: CafeMenuCategory = {
       ...cat,
       items: cat.items.filter((i) => i.id !== itemId),
@@ -1690,9 +1909,24 @@ export const hubStore = {
     list[catIdx] = updatedCat;
     writeJson(KEYS.cafeMenu, list);
     upsertEntityDoc('cafeMenu', updatedCat);
+    if (targetItem) {
+      pushToRecycleBin({
+        entity_type: 'cafe_menu_item',
+        code: `ITEM-${targetItem.id}`,
+        title: targetItem.name,
+        subtitle: `Menu item in "${cat.name}"`,
+        amount: targetItem.price,
+        payload: {
+          type: 'cafe_menu_item',
+          categoryId: cat.id,
+          categoryName: cat.name,
+          item: targetItem
+        }
+      });
+    }
   },
 
-  exportCombinedRevenueExcel(dateStr?: string): {
+  exportCombinedRevenueExcel(dateOrFilter?: string | ExcelDateFilter): {
     filename: string;
     cafeTotal: number;
     rcTotal: number;
@@ -1700,16 +1934,7 @@ export const hubStore = {
     count: number;
   } {
     ensureSeeded();
-    const isSpecificDate = Boolean(dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr));
-    const targetLabel = isSpecificDate ? (dateStr as string) : 'all-time';
-
-    let startMs = 0;
-    let endMs = Infinity;
-    if (isSpecificDate) {
-      const [y, m, d] = (dateStr as string).split('-').map(Number);
-      startMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
-      endMs = new Date(y, m - 1, d + 1, 0, 0, 0, 0).getTime();
-    }
+    const { startMs, endMs, fileLabel } = resolveExcelDateRange(dateOrFilter, 'all');
 
     const cafeOrders = readJson<CafeRevenueRecord[]>(KEYS.cafeOrders, [])
       .filter((c) => c.recorded_at >= startMs && c.recorded_at < endMs)
@@ -1725,18 +1950,19 @@ export const hubStore = {
     const rcTotal = rcRowsList.reduce((sum, r) => sum + r.rate, 0);
     const combinedTotal = cafeTotal + rcTotal;
 
-    const summaryRows: Array<Array<string | number>> = [
+    const summaryRows: Array<Array<ExcelCellValue>> = [
       ['Revenue Stream', 'Records', 'Total Revenue (INR)'],
       ["Cafe's Revenue", cafeOrders.length, cafeTotal],
       ['RC Racing Revenue', rcRowsList.length, rcTotal],
       ['COMBINED TOTAL', cafeOrders.length + rcRowsList.length, combinedTotal]
     ];
 
-    const cafeSheetRows: Array<Array<string | number>> = [
-      ['Code', 'Item Name', 'Category', 'Customer', 'Qty', 'Unit Price (INR)', 'Total (INR)', 'Payment', 'Date & Time']
+    const cafeSheetRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Code', 'Item Name', 'Category', 'Customer', 'Qty', 'Unit Price (INR)', 'Total (INR)', 'Payment', 'Date & Time']
     ];
     for (const c of cafeOrders) {
       cafeSheetRows.push([
+        excelDateCell(c.recorded_at),
         c.entry_code,
         c.item_name,
         c.category,
@@ -1745,28 +1971,29 @@ export const hubStore = {
         c.unit_price,
         c.total_amount,
         c.payment_method,
-        formatExportDateTime(c.recorded_at)
+        excelDateTimeCell(c.recorded_at)
       ]);
     }
-    cafeSheetRows.push(['TOTAL', `${cafeOrders.length} Orders`, '', '', '', '', cafeTotal, '', '']);
+    cafeSheetRows.push(['TOTAL', `${cafeOrders.length} Orders`, '', '', '', '', '', cafeTotal, '', '']);
 
-    const rcSheetRows: Array<Array<string | number>> = [
-      ['Code', 'Customer', 'Track Type', 'Minutes', 'Rate (INR)', 'Status', 'Date & Time']
+    const rcSheetRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Code', 'Customer', 'Track Type', 'Minutes', 'Rate (INR)', 'Status', 'Date & Time']
     ];
     for (const r of rcRowsList) {
       rcSheetRows.push([
+        excelDateCell(r.timeMs),
         r.code,
         r.customer,
         r.track,
         r.minutes,
         r.rate,
         r.status,
-        formatExportDateTime(r.timeMs)
+        excelDateTimeCell(r.timeMs)
       ]);
     }
-    rcSheetRows.push(['TOTAL', `${rcRowsList.length} Sessions`, '', '', rcTotal, '', '']);
+    rcSheetRows.push(['TOTAL', `${rcRowsList.length} Sessions`, '', '', '', rcTotal, '', '']);
 
-    const filename = downloadExcelWorkbook(`cafe-and-rc-revenue-${targetLabel}.xlsx`, [
+    const filename = downloadExcelWorkbook(`cafe-and-rc-revenue-${fileLabel}.xlsx`, [
       { name: 'Combined Summary', rows: summaryRows, hasHeader: true, highlightLastRow: true },
       { name: "Cafe's Revenue", rows: cafeSheetRows, hasHeader: true, highlightLastRow: true },
       { name: 'RC Racing Revenue', rows: rcSheetRows, hasHeader: true, highlightLastRow: true }
@@ -1825,15 +2052,144 @@ export const hubStore = {
   },
 
   async deleteExpense(id: number): Promise<void> {
+    ensureSeeded();
     const list = readJson<ExpenseRecord[]>(KEYS.expenses, []);
+    const target = list.find((e) => e.id === id);
     writeJson(
       KEYS.expenses,
       list.filter((e) => e.id !== id)
     );
     deleteEntityDoc('expenses', id);
+    if (target) {
+      pushToRecycleBin({
+        entity_type: 'expense',
+        code: target.expense_code,
+        title: target.title,
+        subtitle: `${target.category}${target.paid_to ? ` • Paid to ${target.paid_to}` : ''} • ${target.payment_method}`,
+        amount: target.amount,
+        payload: {
+          type: 'expense',
+          expense: target
+        }
+      });
+    }
   },
 
-  exportExpensesExcel(dateStr?: string): {
+  async getRecycleBin(): Promise<RecycleBinItem[]> {
+    ensureSeeded();
+    const items = readJson<RecycleBinItem[]>(KEYS.recycleBin, []);
+    return [...items].sort((a, b) => b.deleted_at - a.deleted_at);
+  },
+
+  async restoreRecycleBinItem(recycleId: string): Promise<RecycleBinItem> {
+    ensureSeeded();
+    const bin = readJson<RecycleBinItem[]>(KEYS.recycleBin, []);
+    const entry = bin.find((item) => item.id === recycleId);
+    if (!entry) throw new Error('Recycle bin item not found.');
+
+    const payload = entry.payload;
+    if (payload.type === 'session') {
+      const sessions = getAllSessions();
+      if (!sessions.some((s) => s.id === payload.session.id)) {
+        saveAllSessions([...sessions, payload.session]);
+        upsertEntityDoc('sessions', payload.session);
+      }
+      if (payload.linkedBookings.length > 0) {
+        const bookings = readJson<BookingRecord[]>(KEYS.bookings, []);
+        const existingIds = new Set(bookings.map((b) => b.id));
+        const toAdd = payload.linkedBookings.filter((b) => !existingIds.has(b.id));
+        if (toAdd.length > 0) {
+          writeJson(KEYS.bookings, [...bookings, ...toAdd]);
+          for (const b of toAdd) {
+            upsertEntityDoc('bookings', b);
+          }
+        }
+      }
+    } else if (payload.type === 'booking') {
+      const bookings = readJson<BookingRecord[]>(KEYS.bookings, []);
+      if (!bookings.some((b) => b.id === payload.booking.id)) {
+        writeJson(KEYS.bookings, [...bookings, payload.booking]);
+        upsertEntityDoc('bookings', payload.booking);
+      }
+      if (payload.linkedSession) {
+        const sessions = getAllSessions();
+        if (!sessions.some((s) => s.id === payload.linkedSession!.id)) {
+          saveAllSessions([...sessions, payload.linkedSession]);
+          upsertEntityDoc('sessions', payload.linkedSession);
+        }
+      }
+    } else if (payload.type === 'cafe_order') {
+      const orders = readJson<CafeRevenueRecord[]>(KEYS.cafeOrders, []);
+      if (!orders.some((o) => o.id === payload.order.id)) {
+        writeJson(KEYS.cafeOrders, [...orders, payload.order]);
+        upsertEntityDoc('cafeOrders', payload.order);
+      }
+    } else if (payload.type === 'expense') {
+      const expenses = readJson<ExpenseRecord[]>(KEYS.expenses, []);
+      if (!expenses.some((e) => e.id === payload.expense.id)) {
+        writeJson(KEYS.expenses, [...expenses, payload.expense]);
+        upsertEntityDoc('expenses', payload.expense);
+      }
+    } else if (payload.type === 'cafe_category') {
+      const menu = readJson<CafeMenuCategory[]>(KEYS.cafeMenu, []);
+      if (!menu.some((c) => c.id === payload.category.id)) {
+        writeJson(KEYS.cafeMenu, [...menu, payload.category]);
+        upsertEntityDoc('cafeMenu', payload.category);
+      }
+    } else if (payload.type === 'cafe_menu_item') {
+      const menu = [...readJson<CafeMenuCategory[]>(KEYS.cafeMenu, [])];
+      const catIdx = menu.findIndex((c) => c.id === payload.categoryId);
+      if (catIdx !== -1) {
+        const cat = menu[catIdx];
+        if (!cat.items.some((i) => i.id === payload.item.id)) {
+          const updatedCat: CafeMenuCategory = {
+            ...cat,
+            items: [...cat.items, payload.item],
+            updated_at: nowIso()
+          };
+          menu[catIdx] = updatedCat;
+          writeJson(KEYS.cafeMenu, menu);
+          upsertEntityDoc('cafeMenu', updatedCat);
+        }
+      } else {
+        const stamp = nowIso();
+        const restoredCat: CafeMenuCategory = {
+          id: payload.categoryId,
+          name: payload.categoryName,
+          is_active: 1,
+          items: [payload.item],
+          created_at: stamp,
+          updated_at: stamp
+        };
+        writeJson(KEYS.cafeMenu, [...menu, restoredCat]);
+        upsertEntityDoc('cafeMenu', restoredCat);
+      }
+    }
+
+    const nextBin = bin.filter((item) => item.id !== recycleId);
+    writeJson(KEYS.recycleBin, nextBin);
+    upsertRecycleBinDoc(nextBin);
+    emitRecycleBinChange();
+    return entry;
+  },
+
+  async permanentlyDeleteRecycleBinItem(recycleId: string): Promise<void> {
+    ensureSeeded();
+    const bin = readJson<RecycleBinItem[]>(KEYS.recycleBin, []);
+    const nextBin = bin.filter((item) => item.id !== recycleId);
+    writeJson(KEYS.recycleBin, nextBin);
+    upsertRecycleBinDoc(nextBin);
+    emitRecycleBinChange();
+  },
+
+  async emptyRecycleBin(): Promise<void> {
+    ensureSeeded();
+    writeJson<RecycleBinItem[]>(KEYS.recycleBin, []);
+    upsertRecycleBinDoc([]);
+    emitRecycleBinChange();
+  },
+
+  exportExpensesExcel(dateOrFilter?: string | ExcelDateFilter): {
     filename: string;
     totalExpenses: number;
     totalRevenue: number;
@@ -1841,16 +2197,7 @@ export const hubStore = {
     count: number;
   } {
     ensureSeeded();
-    const isSpecificDate = Boolean(dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr));
-    const targetLabel = isSpecificDate ? (dateStr as string) : 'all-time';
-
-    let startMs = 0;
-    let endMs = Infinity;
-    if (isSpecificDate) {
-      const [y, m, d] = (dateStr as string).split('-').map(Number);
-      startMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
-      endMs = new Date(y, m - 1, d + 1, 0, 0, 0, 0).getTime();
-    }
+    const { startMs, endMs, fileLabel } = resolveExcelDateRange(dateOrFilter, 'all');
 
     const expenses = readJson<ExpenseRecord[]>(KEYS.expenses, [])
       .filter((e) => e.recorded_at >= startMs && e.recorded_at < endMs)
@@ -1877,7 +2224,7 @@ export const hubStore = {
       categoryMap.set(e.category, cur);
     }
 
-    const summaryRows: Array<Array<string | number>> = [
+    const summaryRows: Array<Array<ExcelCellValue>> = [
       ['Metric / Category', 'Entries', 'Amount (INR)'],
       ["Cafe's Revenue", cafeOrders.length, cafeTotal],
       ['RC Racing Revenue', rcRowsList.length, rcTotal],
@@ -1886,7 +2233,7 @@ export const hubStore = {
       ['NET PROFIT / BALANCE', '', netProfit]
     ];
 
-    const categoryRows: Array<Array<string | number>> = [
+    const categoryRows: Array<Array<ExcelCellValue>> = [
       ['Category', 'Entries', 'Total Amount (INR)']
     ];
     for (const [cat, data] of Array.from(categoryMap.entries()).sort((a, b) => b[1].total - a[1].total)) {
@@ -1894,11 +2241,12 @@ export const hubStore = {
     }
     categoryRows.push(['TOTAL', expenses.length, totalExpenses]);
 
-    const expenseSheetRows: Array<Array<string | number>> = [
-      ['Code', 'Title / Description', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Date & Time']
+    const expenseSheetRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Code', 'Title / Description', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Date & Time']
     ];
     for (const e of expenses) {
       expenseSheetRows.push([
+        excelDateCell(e.recorded_at),
         e.expense_code,
         e.title,
         e.category,
@@ -1906,12 +2254,12 @@ export const hubStore = {
         e.amount,
         e.payment_method,
         e.notes ?? '',
-        formatExportDateTime(e.recorded_at)
+        excelDateTimeCell(e.recorded_at)
       ]);
     }
-    expenseSheetRows.push(['TOTAL', `${expenses.length} Expenses`, '', '', totalExpenses, '', '', '']);
+    expenseSheetRows.push(['TOTAL', `${expenses.length} Expenses`, '', '', '', totalExpenses, '', '', '']);
 
-    const filename = downloadExcelWorkbook(`rc-expenses-${targetLabel}.xlsx`, [
+    const filename = downloadExcelWorkbook(`rc-expenses-${fileLabel}.xlsx`, [
       { name: 'Profit & Loss Summary', rows: summaryRows, hasHeader: true, highlightLastRow: true },
       { name: 'Expenses Ledger', rows: expenseSheetRows, hasHeader: true, highlightLastRow: true },
       { name: 'By Category', rows: categoryRows, hasHeader: true, highlightLastRow: true }

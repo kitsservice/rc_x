@@ -255,8 +255,8 @@ export const DashboardView: React.FC<DashboardViewProps> = React.memo(({
   const handleRequestDeleteSession = useCallback(
     async (row: SessionRecord) => {
       const ok = await onConfirm({
-        title: 'Delete Session Log?',
-        message: `Remove session ${row.session_code} for "${row.customer_name}" (${row.car_name})? This cannot be undone.`,
+        title: 'Delete Session?',
+        message: `Delete session ${row.session_code} for "${row.customer_name}" (${row.car_name})?`,
         confirmLabel: 'Delete Session'
       });
       if (!ok) return;
@@ -386,11 +386,11 @@ export const DashboardView: React.FC<DashboardViewProps> = React.memo(({
 
       {/* Row 2: Active Sessions Full-Width Panel */}
       <section
-        className={`flex flex-col rounded-2xl border border-amber-500/35 bg-[#090D16]/90 p-3 shadow-2xl sm:p-3.5 md:shrink-0 ${
-          sessions.length > 4 ? 'md:max-h-[58%]' : sessions.length > 0 ? 'md:max-h-[48%]' : ''
+        className={`flex flex-col rounded-2xl border border-amber-500/35 bg-[#090D16]/90 p-2.5 shadow-2xl sm:p-3 md:shrink-0 ${
+          sessions.length > 4 ? 'md:max-h-[58%]' : sessions.length > 0 ? 'md:max-h-[52%]' : ''
         }`}
       >
-          <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
                 <Flag className="h-4 w-4" />
@@ -483,7 +483,7 @@ export const DashboardView: React.FC<DashboardViewProps> = React.memo(({
             </div>
           ) : (
             <div className="md:min-h-0 md:flex-1 md:overflow-y-auto md:pr-1">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {sessions.map((session, idx) => (
                   <SessionCard
                     key={session.id}
@@ -520,12 +520,13 @@ export const DashboardView: React.FC<DashboardViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
-                  const res = hubStore.exportDailyReportExcel(
-                    datePreset === 'custom' ? customDate : undefined
-                  );
+                  const res = hubStore.exportDailyReportExcel({
+                    preset: datePreset,
+                    customDate
+                  });
                   onNotify(`Downloaded ${res.filename} (${res.count} records)`, 'success');
                 }}
-                title="Download daily data as Excel (.xlsx)"
+                title="Download sessions for selected date filter as Excel (.xlsx)"
                 className="btn-gamified inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-xs font-bold text-sky-300 hover:bg-sky-500/25"
               >
                 <Download className="h-3.5 w-3.5" />

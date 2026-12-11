@@ -7,7 +7,8 @@ export type AppTab =
   | 'new-session'
   | 'cafe-revenue'
   | 'total-expenses'
-  | 'settings';
+  | 'settings'
+  | 'recycle-bin';
 
 export type DateFilterPreset = 'today' | 'yesterday' | 'last7days' | 'all' | 'custom';
 
@@ -82,6 +83,7 @@ export interface ApplicationSettings {
   alert_sound: AlertSoundPreset;
   alert_volume: number;
   warning_threshold_seconds: number;
+  admin_pin_hash?: string;
   updated_at: string;
 }
 
@@ -127,6 +129,7 @@ export interface SettingsUpdateInput {
   alert_sound: AlertSoundPreset;
   alert_volume: number;
   warning_threshold_seconds: number;
+  admin_pin_hash?: string;
 }
 
 export interface HistoryFilterInput {
@@ -235,4 +238,53 @@ export interface ExpenseInput {
   payment_method: CafePaymentMethod;
   notes?: string;
   recorded_at?: number;
+}
+
+export type RecycleBinEntityType =
+  | 'session'
+  | 'booking'
+  | 'cafe_order'
+  | 'expense'
+  | 'cafe_category'
+  | 'cafe_menu_item';
+
+export type RecycleBinPayload =
+  | {
+      type: 'session';
+      session: SessionRecord;
+      linkedBookings: BookingRecord[];
+    }
+  | {
+      type: 'booking';
+      booking: BookingRecord;
+      linkedSession?: SessionRecord;
+    }
+  | {
+      type: 'cafe_order';
+      order: CafeRevenueRecord;
+    }
+  | {
+      type: 'expense';
+      expense: ExpenseRecord;
+    }
+  | {
+      type: 'cafe_category';
+      category: CafeMenuCategory;
+    }
+  | {
+      type: 'cafe_menu_item';
+      categoryId: number;
+      categoryName: string;
+      item: CafeMenuItem;
+    };
+
+export interface RecycleBinItem {
+  id: string;
+  entity_type: RecycleBinEntityType;
+  code: string;
+  title: string;
+  subtitle: string;
+  amount?: number;
+  deleted_at: number;
+  payload: RecycleBinPayload;
 }

@@ -1270,16 +1270,17 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
     async (row: BookingRecord) => {
       const ok = await onConfirm({
         title: 'Delete Booking?',
-        message: `Remove ${row.booking_code} for "${row.customer_name}" (${row.track_type})? Any linked session will also be removed.`,
+        message: `Delete ${row.booking_code} for "${row.customer_name}" (${row.track_type})? Any linked session will also be deleted.`,
         confirmLabel: 'Delete Booking'
       });
       if (!ok) return;
       setActionError(null);
       await onDeleteBooking(row.id);
       setEditingId((prev) => (prev === row.id ? null : prev));
-      onNotify(`Removed booking ${row.booking_code}.`, 'info');
+      await loadBookings();
+      onNotify(`Deleted booking ${row.booking_code}.`, 'info');
     },
-    [onConfirm, onDeleteBooking, onNotify]
+    [loadBookings, onConfirm, onDeleteBooking, onNotify]
   );
 
   const handleStartSession = useCallback(async (row: BookingRecord, preferredCarId?: number) => {

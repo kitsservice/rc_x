@@ -120,7 +120,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
 
   return (
     <div
-      className={`animate-card-spawn relative flex flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-[#101624]/95 to-[#090D16] p-2.5 transition-all duration-200 hover:-translate-y-0.5 sm:p-3 ${cardBorder}`}
+      className={`animate-card-spawn relative flex flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-[#101624]/95 to-[#090D16] p-2.5 transition-all duration-200 hover:-translate-y-0.5 ${cardBorder}`}
       style={{ animationDelay: `${Math.min(index, 5) * 65}ms` }}
     >
       {/* Subtle checkered flag background texture */}
@@ -137,19 +137,19 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
         </div>
 
         {/* Customer Name & Session Code */}
-        <div className="mt-2 flex items-baseline justify-between gap-2">
-          <h4 className="truncate text-sm font-bold leading-tight text-white">
+        <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <h4 className="truncate text-[13px] font-bold leading-tight text-white">
             {session.customer_name}
           </h4>
-          <span className="timer-digits shrink-0 text-[11px] font-semibold text-zinc-400">
+          <span className="timer-digits shrink-0 text-[10px] font-semibold text-zinc-400">
             {session.session_code}
           </span>
         </div>
 
         {/* Middle Row: Car + Specs on Left, Circular Timer Ring on Right */}
-        <div className="my-2 flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="relative flex h-12 items-center overflow-hidden sm:h-14">
+        <div className="my-1.5 flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="relative flex h-9 items-center overflow-hidden sm:h-10">
               {isRunning && (
                 <div className="pointer-events-none absolute inset-y-0 right-1 flex flex-col justify-center gap-1">
                   <span className="animate-streak-1 h-0.5 w-6 rounded-full bg-gradient-to-r from-orange-500 to-transparent" />
@@ -160,13 +160,13 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                 src={carImg}
                 alt={session.car_name}
                 decoding="async"
-                className={`h-12 w-full max-w-[104px] object-contain object-left mix-blend-screen brightness-110 contrast-110 [mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_96%)] sm:h-14 sm:max-w-[112px] ${
+                className={`h-9 w-full max-w-[84px] object-contain object-left mix-blend-screen brightness-110 contrast-110 [mask-image:radial-gradient(ellipse_at_center,black_55%,transparent_96%)] sm:h-10 sm:max-w-[92px] ${
                   isRunning ? 'animate-car-race' : ''
                 }`}
               />
             </div>
 
-            <div className="space-y-0.5 text-[11px] text-zinc-200">
+            <div className="space-y-0.5 text-[11px] leading-tight text-zinc-200">
               <div className="flex items-center gap-1.5 truncate">
                 <Car className="h-3 w-3 shrink-0 text-zinc-400" />
                 <span className="truncate font-semibold">{session.car_name}</span>
@@ -175,7 +175,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                 <Flag className="h-3 w-3 shrink-0 text-zinc-400" />
                 <span className="truncate text-zinc-300">{session.racing_type_name}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1">
                 <Clock className="h-3 w-3 shrink-0 text-zinc-400" />
                 <span className="shrink-0 text-zinc-300">{session.allocated_minutes} min</span>
                 {!isCompleted && (
@@ -185,7 +185,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                       onClick={() => onExtend(session.id, 5)}
                       disabled={session.allocated_minutes >= 480}
                       title="Extend session by 5 minutes"
-                      className="timer-digits cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-40 sm:px-1.5 sm:text-[10px]"
+                      className="timer-digits cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-40"
                     >
                       +5m
                     </button>
@@ -194,7 +194,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                       onClick={() => onExtend(session.id, 10)}
                       disabled={session.allocated_minutes >= 480}
                       title="Extend session by 10 minutes"
-                      className="timer-digits cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-40 sm:px-1.5 sm:text-[10px]"
+                      className="timer-digits cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-40"
                     >
                       +10m
                     </button>
@@ -206,7 +206,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
 
           {/* Circular Countdown Ring */}
           <div className="flex shrink-0 flex-col items-center">
-            <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-[#070A12]/90 shadow-inner sm:h-24 sm:w-24">
+            <div className="relative flex h-[74px] w-[74px] items-center justify-center rounded-full bg-[#070A12]/90 shadow-inner sm:h-20 sm:w-20">
               <svg viewBox="0 0 110 110" className="h-full w-full">
                 <circle
                   cx="55"
@@ -235,21 +235,21 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span
-                  className={`timer-digits text-base font-extrabold tracking-tight leading-none sm:text-lg ${
+                  className={`timer-digits text-sm font-extrabold tracking-tight leading-none sm:text-base ${
                     isCompleted ? 'text-red-400' : 'text-white'
                   }`}
                 >
                   {timer.formatted}
                 </span>
-                <span className="mt-0.5 text-[8px] font-medium text-zinc-400 sm:text-[9px]">
+                <span className="mt-0.5 text-[8px] font-medium text-zinc-400">
                   {isCompleted ? 'Completed' : 'Remaining'}
                 </span>
               </div>
             </div>
 
             {(isWarning || isCompleted) && (
-              <div className="-mt-3 relative z-20 flex h-6 w-6 items-center justify-center rounded-full bg-red-600/90 text-white shadow-[0_0_14px_rgba(239,68,68,0.95)] ring-2 ring-[#090D16] animate-bounce">
-                <BellRing className="h-3 w-3" />
+              <div className="-mt-2.5 relative z-20 flex h-5 w-5 items-center justify-center rounded-full bg-red-600/90 text-white shadow-[0_0_14px_rgba(239,68,68,0.95)] ring-2 ring-[#090D16] animate-bounce">
+                <BellRing className="h-2.5 w-2.5" />
               </div>
             )}
           </div>
@@ -257,13 +257,13 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
       </div>
 
       {/* Bottom Action Buttons */}
-      <div className="relative z-10 mt-1.5 flex items-center gap-2">
+      <div className="relative z-10 mt-1 flex items-center gap-2">
         {isCompleted ? (
           <>
             <button
               type="button"
               onClick={onReplayAlert}
-              className="btn-gamified flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-zinc-600/80 bg-[#171D2B] px-3 py-2 text-xs font-bold text-zinc-100 hover:bg-[#222A3D] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+              className="btn-gamified flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-zinc-600/80 bg-[#171D2B] px-2.5 py-1.5 text-[11px] font-bold text-zinc-100 hover:bg-[#222A3D]"
             >
               <Volume2 className="h-3.5 w-3.5 text-orange-400" />
               <span>Alert</span>
@@ -271,7 +271,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
             <button
               type="button"
               onClick={() => onAcknowledge(session.id)}
-              className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[#FF7A18] to-[#EA580C] px-3 py-2 text-xs font-bold text-white shadow-md shadow-orange-600/30 hover:brightness-110 sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+              className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[#FF7A18] to-[#EA580C] px-2.5 py-1.5 text-[11px] font-bold text-white shadow-md shadow-orange-600/30 hover:brightness-110"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Acknowledge</span>
@@ -286,7 +286,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                   setConfirmStop(false);
                   onResume(session.id);
                 }}
-                className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#22C55E] to-[#15803D] px-2.5 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/25 hover:brightness-110 sm:py-1.5"
+                className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#22C55E] to-[#15803D] px-2.5 py-1.5 text-xs font-bold text-white shadow-md shadow-emerald-600/25 hover:brightness-110 sm:py-1"
               >
                 <Play className="h-3 w-3 fill-current" />
                 <span>Resume</span>
@@ -298,7 +298,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                   setConfirmStop(false);
                   onPause(session.id);
                 }}
-                className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-600/70 bg-gradient-to-b from-[#232A3B] to-[#151A27] px-2.5 py-2 text-xs font-bold text-zinc-100 hover:brightness-115 sm:py-1.5"
+                className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-600/70 bg-gradient-to-b from-[#232A3B] to-[#151A27] px-2.5 py-1.5 text-xs font-bold text-zinc-100 hover:brightness-115 sm:py-1"
               >
                 <Pause className="h-3 w-3 fill-current" />
                 <span>Pause</span>
@@ -313,14 +313,14 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
                     setConfirmStop(false);
                     onStop(session.id);
                   }}
-                  className="flex-1 cursor-pointer rounded-lg bg-red-600 px-2 py-2 text-xs font-bold text-white hover:bg-red-500 sm:py-1.5 sm:text-[11px]"
+                  className="flex-1 cursor-pointer rounded-lg bg-red-600 px-2 py-1.5 text-[11px] font-bold text-white hover:bg-red-500 sm:py-1"
                 >
                   Confirm
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmStop(false)}
-                  className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-300 hover:text-white sm:px-2 sm:py-1.5 sm:text-[11px]"
+                  className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-300 hover:text-white sm:py-1"
                 >
                   No
                 </button>
@@ -329,7 +329,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setConfirmStop(true)}
-                className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#DC2626] to-[#991B1B] px-2.5 py-2 text-xs font-bold text-white shadow-md shadow-red-700/25 hover:brightness-110 sm:py-1.5"
+                className="btn-gamified flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#DC2626] to-[#991B1B] px-2.5 py-1.5 text-xs font-bold text-white shadow-md shadow-red-700/25 hover:brightness-110 sm:py-1"
               >
                 <Square className="h-3 w-3 fill-current" />
                 <span>Stop</span>
