@@ -554,7 +554,12 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
           />
         ) : (
           <div className="flex items-center gap-1.5">
-            <span className="min-w-[96px] max-w-[190px] truncate">{row.customer_name}</span>
+            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-indigo-400/45 bg-gradient-to-r from-indigo-500/22 via-blue-500/12 to-[#0F172A]/95 px-2.5 py-1 text-xs font-bold text-indigo-50 shadow-[0_2px_12px_-4px_rgba(99,102,241,0.45)]">
+              <User className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+              <span className="min-w-[68px] max-w-[165px] truncate tracking-wide">
+                {row.customer_name}
+              </span>
+            </span>
             {queueRank !== undefined && (
               <span className="timer-digits rounded-full border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                 Q#{queueRank}
@@ -813,9 +818,14 @@ const BookingMobileCard: React.FC<BookingRowProps> = React.memo(({
             </div>
           ) : (
             <>
-              <div className="mt-1 truncate text-sm font-bold text-white">{row.customer_name}</div>
+              <div className="mt-1.5">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-400/45 bg-gradient-to-r from-indigo-500/22 via-blue-500/12 to-[#0F172A]/95 px-2.5 py-1 text-sm font-bold text-indigo-50 shadow-[0_2px_12px_-4px_rgba(99,102,241,0.45)]">
+                  <User className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+                  <span className="truncate">{row.customer_name}</span>
+                </span>
+              </div>
               {row.mobile_no && (
-                <div className="timer-digits mt-0.5 flex items-center gap-1 text-[11px] font-medium text-cyan-300/85">
+                <div className="timer-digits mt-1 flex items-center gap-1 text-[11px] font-medium text-cyan-300/85">
                   <Phone className="h-3 w-3 shrink-0 text-cyan-400/80" />
                   <span>{row.mobile_no}</span>
                 </div>
@@ -1723,7 +1733,7 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
               <thead className="sticky top-0 z-10 bg-gradient-to-r from-[#090F1D]/98 via-[#0B1222]/98 to-[#090F1D]/98 backdrop-blur-md">
                 <tr className="border-b border-orange-500/40 text-[10px] font-black tracking-[0.12em] text-zinc-300 uppercase">
                   <th className="px-2.5 py-2.5 text-cyan-300 xl:px-3">Slot</th>
-                  <th className="px-2.5 py-2.5 text-zinc-200 xl:px-3">Racer</th>
+                  <th className="px-2.5 py-2.5 text-indigo-300 xl:px-3">Racer</th>
                   <th className="px-2.5 py-2.5 text-sky-300 xl:px-3">Mobile No</th>
                   <th className="px-2.5 py-2.5 text-orange-300 xl:px-3">Track</th>
                   <th className="px-2.5 py-2.5 text-sky-300 xl:px-3">Time</th>
