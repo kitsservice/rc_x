@@ -12,6 +12,7 @@ import {
   Flame,
   IndianRupee,
   Pause,
+  Phone,
   Play,
   Plus,
   Search,
@@ -20,6 +21,7 @@ import {
   Trophy,
   User,
   Volume2,
+  Wallet,
   X,
   Zap
 } from 'lucide-react';
@@ -27,6 +29,7 @@ import { hubStore, subscribeStoreChanges } from '../services/hubStore';
 import type {
   AlertSoundPreset,
   BookingRecord,
+  CafePaymentMethod,
   RacingCar,
   RacingType,
   SessionRecord
@@ -42,6 +45,11 @@ import {
   isValidNumericInput
 } from '../utils/timer';
 import type { ConfirmDialogOptions } from './ui/ConfirmModal';
+import {
+  PAYMENT_BADGES,
+  PAYMENT_FILTER_OPTIONS,
+  PAYMENT_OPTIONS
+} from './ui/PaymentBadge';
 import { ThemedSelect, type SelectOption } from './ui/ThemedSelect';
 import type { ToastTone } from './ui/ToastContainer';
 
@@ -67,6 +75,10 @@ interface NewSessionViewProps {
 }
 
 const TIME_OPTIONS = [5, 10, 15, 20, 25, 30, 45, 60];
+
+function isValidPhoneInput(val: string): boolean {
+  return /^[+\d\s()-]*$/.test(val);
+}
 
 interface TrackOption {
   name: string;
@@ -95,14 +107,11 @@ const BookingTimerCell: React.FC<BookingTimerCellProps> = React.memo(
 
     if (!linkedSession) {
       return (
-        <div className="inline-flex flex-col gap-1">
-          <span className="timer-digits inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-[#060A14] px-2.5 py-1 text-xs font-extrabold text-cyan-200 shadow-[inset_0_0_12px_rgba(0,240,255,0.08)]">
+        <div className="inline-flex items-center gap-2">
+          <span className="timer-digits inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-950/60 to-[#060A14] px-2.5 py-1 text-xs font-extrabold text-cyan-200 shadow-[0_0_12px_rgba(0,240,255,0.14)]">
             <Clock className="h-3.5 w-3.5 text-cyan-400" />
             <span>{formatMMSS(timeMinutes * 60)}</span>
           </span>
-          <div className="h-1 w-24 overflow-hidden rounded-full bg-zinc-800/90">
-            <div className="h-full w-full rounded-full bg-gradient-to-r from-cyan-500/50 to-sky-400/50" />
-          </div>
         </div>
       );
     }
@@ -115,45 +124,45 @@ const BookingTimerCell: React.FC<BookingTimerCellProps> = React.memo(
     const remainingPct = Math.max(0, Math.min(100, 100 - timer.progressPercent));
 
     return (
-      <div className="flex flex-col items-start gap-1">
+      <div className="inline-flex items-center gap-2.5">
         <div
           className={`relative overflow-hidden rounded-lg border px-2.5 py-1 ${
             isCompleted
-              ? 'border-red-500/70 bg-red-500/20 text-red-200 shadow-[0_0_14px_rgba(239,68,68,0.35)] animate-pulse'
+              ? 'border-red-400/75 bg-gradient-to-r from-red-500/25 to-rose-950/60 text-red-100 shadow-[0_0_14px_rgba(239,68,68,0.35)] animate-pulse'
               : isWarning
-                ? 'border-red-500/60 bg-red-500/15 text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.28)]'
+                ? 'border-red-400/65 bg-gradient-to-r from-red-500/20 to-orange-950/50 text-red-100 shadow-[0_0_12px_rgba(239,68,68,0.28)]'
                 : isPaused
-                  ? 'border-amber-500/55 bg-amber-500/15 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
+                  ? 'border-amber-400/60 bg-gradient-to-r from-amber-500/20 to-amber-950/40 text-amber-100 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
                   : isStopped
-                    ? 'border-zinc-700 bg-zinc-800/70 text-zinc-400'
-                    : 'border-emerald-500/55 bg-emerald-500/15 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                    ? 'border-zinc-700 bg-zinc-800/75 text-zinc-300'
+                    : 'border-emerald-400/60 bg-gradient-to-r from-emerald-500/20 to-cyan-950/40 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.24)]'
           }`}
         >
-          <div className="timer-digits flex items-center gap-1.5 text-xs font-extrabold">
-            {(isWarning || isCompleted) && <BellRing className="h-3.5 w-3.5 text-red-400" />}
+          <div className="timer-digits flex items-center gap-1.5 text-xs font-extrabold leading-tight">
+            {(isWarning || isCompleted) && <BellRing className="h-3.5 w-3.5 text-red-300" />}
             {isRunning && !isWarning && (
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse" />
             )}
             <span>{timer.formatted}</span>
           </div>
           {/* Nitro/Remaining Time Progress Strip */}
-          <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-black/50">
+          <div className="mt-1 h-1 w-18 overflow-hidden rounded-full bg-black/55">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
                 isCompleted || isWarning
-                  ? 'bg-gradient-to-r from-red-500 to-orange-500 shadow-[0_0_8px_#ef4444]'
+                  ? 'bg-gradient-to-r from-red-500 to-orange-400'
                   : isPaused
-                    ? 'bg-gradient-to-r from-amber-400 to-yellow-300 shadow-[0_0_8px_#f59e0b]'
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-300'
                     : isStopped
                       ? 'bg-zinc-500'
-                      : 'bg-gradient-to-r from-emerald-400 to-cyan-400 shadow-[0_0_8px_#34d399]'
+                      : 'bg-gradient-to-r from-emerald-400 to-cyan-400'
               }`}
               style={{ width: `${isCompleted ? 0 : remainingPct}%` }}
             />
           </div>
         </div>
-        <span className="text-[10px] font-semibold text-zinc-400">
-          {linkedSession.car_name} · <span className="text-cyan-300/80">{linkedSession.session_code}</span>
+        <span className="text-[11px] font-semibold text-zinc-300">
+          {linkedSession.car_name} · <span className="font-bold text-cyan-300">{linkedSession.session_code}</span>
         </span>
       </div>
     );
@@ -419,13 +428,17 @@ interface BookingRowProps {
   queueRank?: number;
   warningThresholdSeconds: number;
   editName: string;
+  editMobile: string;
   editTrack: string;
   editTime: string;
   editRate: string;
+  editPayment: CafePaymentMethod;
   onEditNameChange: (val: string) => void;
+  onEditMobileChange: (val: string) => void;
   onEditTrackChange: (val: string) => void;
   onEditTimeChange: (val: string) => void;
   onEditRateChange: (val: string) => void;
+  onEditPaymentChange: (val: CafePaymentMethod) => void;
   onSaveEdit: (row: BookingRecord) => void;
   onCancelEdit: () => void;
   onBeginEdit: (row: BookingRecord) => void;
@@ -444,29 +457,38 @@ function getBookingAccent(linkedSession?: SessionRecord): {
 } {
   if (!linkedSession) {
     return {
-      rowClass: 'border-l-2 border-l-cyan-500/40 hover:bg-cyan-500/[0.04]',
-      cardClass: 'border-cyan-500/35 shadow-[0_0_18px_-12px_rgba(0,240,255,0.35)]'
+      rowClass:
+        'border-l-[3px] border-l-cyan-400/85 bg-gradient-to-r from-cyan-500/[0.08] via-[#0B1222]/60 to-transparent hover:from-cyan-500/[0.14] hover:via-cyan-500/[0.04]',
+      cardClass:
+        'border-cyan-500/45 bg-gradient-to-br from-[#0E1A2F]/95 via-[#0B1220]/95 to-[#070A12] shadow-[0_8px_24px_-12px_rgba(0,240,255,0.42)]'
     };
   }
   switch (linkedSession.status) {
     case 'RUNNING':
       return {
-        rowClass: 'border-l-2 border-l-emerald-400 bg-emerald-500/[0.045] hover:bg-emerald-500/[0.08]',
-        cardClass: 'border-emerald-500/55 shadow-[0_0_22px_-10px_rgba(16,185,129,0.45)]'
+        rowClass:
+          'border-l-[3px] border-l-emerald-400 bg-gradient-to-r from-emerald-500/[0.11] via-emerald-500/[0.035] to-transparent hover:from-emerald-500/[0.17] hover:via-emerald-500/[0.06]',
+        cardClass:
+          'border-emerald-500/60 bg-gradient-to-br from-[#0A221B]/95 via-[#09151A]/95 to-[#070A12] shadow-[0_8px_26px_-10px_rgba(16,185,129,0.5)]'
       };
     case 'PAUSED':
       return {
-        rowClass: 'border-l-2 border-l-amber-400 bg-amber-500/[0.035] hover:bg-amber-500/[0.07]',
-        cardClass: 'border-amber-500/50 shadow-[0_0_20px_-10px_rgba(245,158,11,0.4)]'
+        rowClass:
+          'border-l-[3px] border-l-amber-400 bg-gradient-to-r from-amber-500/[0.10] via-amber-500/[0.03] to-transparent hover:from-amber-500/[0.16] hover:via-amber-500/[0.05]',
+        cardClass:
+          'border-amber-500/55 bg-gradient-to-br from-[#23180A]/95 via-[#141118]/95 to-[#070A12] shadow-[0_8px_24px_-10px_rgba(245,158,11,0.45)]'
       };
     case 'COMPLETED':
       return {
-        rowClass: 'border-l-2 border-l-red-500 bg-red-500/[0.07] hover:bg-red-500/[0.11]',
-        cardClass: 'border-red-500/80 animate-urgent-card'
+        rowClass:
+          'border-l-[3px] border-l-red-500 bg-gradient-to-r from-red-500/[0.12] via-rose-500/[0.04] to-transparent hover:from-red-500/[0.18] hover:via-rose-500/[0.07]',
+        cardClass:
+          'border-red-500/80 bg-gradient-to-br from-[#280D14]/95 via-[#150C16]/95 to-[#070A12] animate-urgent-card'
       };
     case 'STOPPED':
       return {
-        rowClass: 'border-l-2 border-l-zinc-600/60 opacity-80 hover:bg-white/[0.03]',
+        rowClass:
+          'border-l-[3px] border-l-zinc-600/70 bg-zinc-900/20 opacity-85 hover:bg-white/[0.04]',
         cardClass: 'border-zinc-700/80 opacity-85'
       };
   }
@@ -483,13 +505,17 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
   queueRank,
   warningThresholdSeconds,
   editName,
+  editMobile,
   editTrack,
   editTime,
   editRate,
+  editPayment,
   onEditNameChange,
+  onEditMobileChange,
   onEditTrackChange,
   onEditTimeChange,
   onEditRateChange,
+  onEditPaymentChange,
   onSaveEdit,
   onCancelEdit,
   onBeginEdit,
@@ -512,30 +538,30 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
 
   return (
     <tr className={`transition ${accent.rowClass} ${isNewlyAdded ? 'animate-row-spawn' : ''}`}>
-      <td className="timer-digits whitespace-nowrap px-2.5 py-2.5 xl:px-4 xl:py-3">
-        <span className="inline-flex items-center rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-xs font-black tracking-wide text-[#00F0FF] shadow-[0_0_10px_rgba(0,240,255,0.16)]">
+      <td className="timer-digits whitespace-nowrap px-2.5 py-2 xl:px-3 xl:py-2.5">
+        <span className="inline-flex items-center rounded-md border border-cyan-400/45 bg-gradient-to-r from-cyan-500/18 to-sky-500/10 px-2 py-0.5 text-xs font-black tracking-wide text-[#38F5FF] shadow-[0_0_12px_rgba(0,240,255,0.16)]">
           {row.booking_code}
         </span>
       </td>
 
-      <td className="px-2.5 py-2.5 font-bold text-white xl:px-4 xl:py-3">
+      <td className="px-2.5 py-2 font-bold text-white xl:px-3 xl:py-2.5">
         {isEditing ? (
           <input
             type="text"
             value={editName}
             onChange={(e) => onEditNameChange(e.target.value)}
-            className="w-full rounded-lg border border-zinc-600 bg-[#060911] px-2.5 py-1 text-sm font-semibold text-white outline-none focus:border-orange-500"
+            className="w-full rounded-lg border border-zinc-600 bg-[#060911] px-2.5 py-1 text-xs font-semibold text-white outline-none focus:border-orange-500"
           />
         ) : (
-          <div className="flex items-center gap-2">
-            <span className="min-w-[120px] max-w-[240px] truncate xl:max-w-none">{row.customer_name}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-[96px] max-w-[190px] truncate">{row.customer_name}</span>
             {queueRank !== undefined && (
               <span className="timer-digits rounded-full border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                 Q#{queueRank}
               </span>
             )}
             {isNewlyAdded && (
-              <span className="rounded-full border border-orange-400/60 bg-orange-500/25 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-orange-200 uppercase shadow-[0_0_10px_rgba(255,122,24,0.4)] animate-pulse">
+              <span className="rounded-full border border-orange-400/60 bg-orange-500/25 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-orange-200 uppercase animate-pulse">
                 NEW
               </span>
             )}
@@ -543,7 +569,30 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
         )}
       </td>
 
-      <td className="whitespace-nowrap px-2.5 py-2.5 xl:px-4 xl:py-3">
+      <td className="timer-digits whitespace-nowrap px-2.5 py-2 text-zinc-300 xl:px-3 xl:py-2.5">
+        {isEditing ? (
+          <input
+            type="tel"
+            inputMode="tel"
+            maxLength={20}
+            value={editMobile}
+            onChange={(e) => {
+              if (isValidPhoneInput(e.target.value)) onEditMobileChange(e.target.value);
+            }}
+            placeholder="Mobile No"
+            className="timer-digits w-28 rounded-lg border border-zinc-600 bg-[#060911] px-2.5 py-1 text-xs font-semibold text-white placeholder-zinc-500 outline-none focus:border-cyan-500"
+          />
+        ) : row.mobile_no ? (
+          <span className="inline-flex items-center gap-1.5 font-semibold text-sky-100">
+            <Phone className="h-3 w-3 shrink-0 text-cyan-400" />
+            <span>{row.mobile_no}</span>
+          </span>
+        ) : (
+          <span className="text-zinc-600">—</span>
+        )}
+      </td>
+
+      <td className="whitespace-nowrap px-2.5 py-2 xl:px-3 xl:py-2.5">
         {isEditing ? (
           <ThemedSelect
             value={editTrack}
@@ -568,7 +617,7 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
               className="h-2 w-2 rounded-full"
               style={{
                 backgroundColor: trackColor,
-                boxShadow: `0 0 8px ${trackColor}`
+                boxShadow: `0 0 6px ${trackColor}`
               }}
             />
             {row.track_type}
@@ -576,7 +625,7 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
         )}
       </td>
 
-      <td className="timer-digits whitespace-nowrap px-2.5 py-2.5 font-semibold text-zinc-200 xl:px-4 xl:py-3">
+      <td className="timer-digits whitespace-nowrap px-2.5 py-2 font-semibold text-zinc-200 xl:px-3 xl:py-2.5">
         {isEditing ? (
           <ThemedSelect
             value={editTime}
@@ -590,11 +639,13 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
             className="timer-digits"
           />
         ) : (
-          `${row.time_minutes} min`
+          <span className="inline-flex items-center rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-xs font-bold text-sky-200">
+            {row.time_minutes} min
+          </span>
         )}
       </td>
 
-      <td className="timer-digits whitespace-nowrap px-2.5 py-2.5 font-extrabold text-emerald-400 xl:px-4 xl:py-3">
+      <td className="timer-digits whitespace-nowrap px-2.5 py-2 font-extrabold text-emerald-300 xl:px-3 xl:py-2.5">
         {isEditing ? (
           <input
             type="text"
@@ -603,15 +654,36 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
             onChange={(e) => {
               if (isValidNumericInput(e.target.value, true)) onEditRateChange(e.target.value);
             }}
-            className="timer-digits w-24 rounded-lg border border-zinc-600 bg-[#060911] px-2.5 py-1 text-sm font-bold text-white outline-none focus:border-emerald-500"
+            className="timer-digits w-20 rounded-lg border border-zinc-600 bg-[#060911] px-2 py-1 text-xs font-bold text-white outline-none focus:border-emerald-500"
           />
         ) : (
-          formatInr(row.rate, false)
+          <span className="drop-shadow-[0_0_8px_rgba(16,185,129,0.28)]">
+            {formatInr(row.rate, false)}
+          </span>
+        )}
+      </td>
+
+      <td className="whitespace-nowrap px-2.5 py-2 xl:px-3 xl:py-2.5">
+        {isEditing ? (
+          <div className="w-22">
+            <ThemedSelect
+              value={editPayment}
+              options={PAYMENT_OPTIONS}
+              onChange={(val) => onEditPaymentChange(val as CafePaymentMethod)}
+              size="xs"
+              accent="zinc"
+              ariaLabel="Payment mode"
+            />
+          </div>
+        ) : row.payment_method ? (
+          PAYMENT_BADGES[row.payment_method]
+        ) : (
+          <span className="text-zinc-600">—</span>
         )}
       </td>
 
       {/* Live Timer Column */}
-      <td className="whitespace-nowrap px-2.5 py-2.5 xl:px-4 xl:py-3">
+      <td className="whitespace-nowrap px-2.5 py-2 xl:px-3 xl:py-2.5">
         <BookingTimerCell
           timeMinutes={row.time_minutes}
           linkedSession={linkedSession}
@@ -620,11 +692,11 @@ const BookingRow: React.FC<BookingRowProps> = React.memo(({
       </td>
 
       {/* Live Status Column */}
-      <td className="whitespace-nowrap py-2.5 pl-2.5 pr-1.5 xl:py-3 xl:pl-4 xl:pr-2">
+      <td className="whitespace-nowrap py-2 pl-2.5 pr-1.5 xl:py-2.5 xl:pl-3">
         <BookingStatusBadge linkedSession={linkedSession} />
       </td>
 
-      <td className="whitespace-nowrap py-2.5 pl-1.5 pr-2.5 text-left xl:py-3 xl:pl-2 xl:pr-4">
+      <td className="whitespace-nowrap py-2 pl-1.5 pr-2.5 text-left xl:py-2.5 xl:pr-3">
         <div className="inline-flex items-center gap-1.5">
           <BookingActions
             row={row}
@@ -663,13 +735,17 @@ const BookingMobileCard: React.FC<BookingRowProps> = React.memo(({
   queueRank,
   warningThresholdSeconds,
   editName,
+  editMobile,
   editTrack,
   editTime,
   editRate,
+  editPayment,
   onEditNameChange,
+  onEditMobileChange,
   onEditTrackChange,
   onEditTimeChange,
   onEditRateChange,
+  onEditPaymentChange,
   onSaveEdit,
   onCancelEdit,
   onBeginEdit,
@@ -692,7 +768,7 @@ const BookingMobileCard: React.FC<BookingRowProps> = React.memo(({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border bg-gradient-to-b from-[#0E1525]/95 to-[#070A12] p-3 space-y-2.5 transition ${accent.cardClass} ${
+      className={`relative overflow-hidden rounded-xl border p-3 space-y-2 transition ${accent.cardClass} ${
         isNewlyAdded ? 'animate-row-spawn' : ''
       }`}
     >
@@ -715,14 +791,36 @@ const BookingMobileCard: React.FC<BookingRowProps> = React.memo(({
             )}
           </div>
           {isEditing ? (
-            <input
-              type="text"
-              value={editName}
-              onChange={(e) => onEditNameChange(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-600 bg-[#0A0E18] px-2.5 py-1 text-sm font-semibold text-white outline-none focus:border-orange-500"
-            />
+            <div className="mt-1 space-y-1.5">
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => onEditNameChange(e.target.value)}
+                placeholder="Customer Name"
+                className="w-full rounded-lg border border-zinc-600 bg-[#0A0E18] px-2.5 py-1 text-sm font-semibold text-white placeholder-zinc-500 outline-none focus:border-orange-500"
+              />
+              <input
+                type="tel"
+                inputMode="tel"
+                maxLength={20}
+                value={editMobile}
+                onChange={(e) => {
+                  if (isValidPhoneInput(e.target.value)) onEditMobileChange(e.target.value);
+                }}
+                placeholder="Mobile No"
+                className="timer-digits w-full rounded-lg border border-zinc-600 bg-[#0A0E18] px-2.5 py-1 text-xs font-semibold text-white placeholder-zinc-500 outline-none focus:border-cyan-500"
+              />
+            </div>
           ) : (
-            <div className="mt-1 truncate text-sm font-bold text-white">{row.customer_name}</div>
+            <>
+              <div className="mt-1 truncate text-sm font-bold text-white">{row.customer_name}</div>
+              {row.mobile_no && (
+                <div className="timer-digits mt-0.5 flex items-center gap-1 text-[11px] font-medium text-cyan-300/85">
+                  <Phone className="h-3 w-3 shrink-0 text-cyan-400/80" />
+                  <span>{row.mobile_no}</span>
+                </div>
+              )}
+            </>
           )}
         </div>
         <BookingStatusBadge linkedSession={linkedSession} />
@@ -765,6 +863,16 @@ const BookingMobileCard: React.FC<BookingRowProps> = React.memo(({
             }}
             className="timer-digits min-w-0 w-full rounded-lg border border-zinc-600 bg-[#0A0E18] px-2.5 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
           />
+          <div className="col-span-2 min-w-0">
+            <ThemedSelect
+              value={editPayment}
+              options={PAYMENT_OPTIONS}
+              onChange={(val) => onEditPaymentChange(val as CafePaymentMethod)}
+              size="xs"
+              accent="zinc"
+              ariaLabel="Payment mode"
+            />
+          </div>
         </div>
       ) : (
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -787,9 +895,12 @@ const BookingMobileCard: React.FC<BookingRowProps> = React.memo(({
             </span>
             <span className="timer-digits text-zinc-300 font-semibold">{row.time_minutes} min</span>
           </div>
-          <span className="timer-digits font-extrabold text-emerald-400">
-            {formatInr(row.rate, false)}
-          </span>
+          <div className="flex items-center gap-2">
+            {row.payment_method && PAYMENT_BADGES[row.payment_method]}
+            <span className="timer-digits font-extrabold text-emerald-400">
+              {formatInr(row.rate, false)}
+            </span>
+          </div>
         </div>
       )}
 
@@ -845,11 +956,13 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
 }) => {
   const firstTrack = trackOptions[0];
   const [name, setName] = useState('');
+  const [mobileNo, setMobileNo] = useState('');
   const [trackType, setTrackType] = useState(firstTrack?.name ?? 'Drift');
   const [timeMinutes, setTimeMinutes] = useState(
     firstTrack ? String(firstTrack.defaultMins) : '10'
   );
   const [rate, setRate] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<CafePaymentMethod>('CASH');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -878,6 +991,7 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
     const parsedTime = Number.parseInt(timeMinutes || '0', 10);
     const trimmedRate = rate.trim();
     const parsedRate = Number.parseFloat(trimmedRate);
+    const trimmedMobile = mobileNo.trim();
 
     const customerNames = name
       .split(',')
@@ -886,6 +1000,10 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
 
     if (customerNames.length === 0) {
       setFormError('Please enter the customer name.');
+      return;
+    }
+    if (trimmedMobile && !/^[+\d\s()-]{5,20}$/.test(trimmedMobile)) {
+      setFormError('Please enter a valid mobile number (5–20 characters).');
       return;
     }
     if (!timeMinutes || !Number.isInteger(parsedTime) || parsedTime < 1 || parsedTime > 480) {
@@ -903,15 +1021,19 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
       for (const customerName of customerNames) {
         const created = await hubStore.addBooking({
           customer_name: customerName,
+          mobile_no: trimmedMobile || undefined,
           time_minutes: parsedTime,
           track_type: trackType,
-          rate: parsedRate
+          rate: parsedRate,
+          payment_method: paymentMethod
         });
         lastCreatedId = created.id;
       }
       playAddBookingChime(alertSound, alertVolume);
       setName('');
+      setMobileNo('');
       setRate('');
+      setPaymentMethod('CASH');
       await onBookingCreated(lastCreatedId, customerNames.length);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to add booking.');
@@ -931,22 +1053,22 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="shrink-0 border-b border-zinc-800/80 bg-[#0B101B]/95 px-3 py-2.5 sm:px-5 sm:py-3"
+      className="shrink-0 border-b border-zinc-800/80 bg-gradient-to-r from-[#0C1324]/95 via-[#0B101D]/95 to-[#0D1120]/95 px-2.5 py-1.5 sm:px-4 sm:py-2"
     >
       {displayError && (
-        <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300">
-          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+        <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-red-300">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-400" />
           <span>{displayError}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-6 sm:gap-3 lg:grid-cols-12">
-        <div className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-3">
+      <div className="grid grid-cols-2 items-end gap-1.5 sm:grid-cols-6 sm:gap-2 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_122px]">
+        <div className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-1">
           <label
             htmlFor="booking-name"
-            className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-zinc-400 uppercase sm:mb-1"
+            className="mb-0.5 flex items-center gap-1 text-[9px] font-bold tracking-wider text-zinc-400 uppercase"
           >
-            <User className="h-3.5 w-3.5 text-orange-400" />
+            <User className="h-3 w-3 text-orange-400" />
             <span>Name</span>
           </label>
           <input
@@ -956,16 +1078,38 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Customer Name"
-            className="w-full rounded-xl border border-zinc-700/80 bg-[#060911] px-3 py-1.5 text-sm font-medium text-white placeholder-zinc-500 outline-none transition focus:border-orange-500 sm:px-3.5 sm:py-2"
+            className="w-full rounded-lg border border-zinc-700/80 bg-[#060911] px-2.5 py-1.5 text-xs font-medium text-white placeholder-zinc-500 outline-none transition focus:border-orange-500"
           />
         </div>
 
-        <div className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-3">
+        <div className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-1">
+          <label
+            htmlFor="booking-mobile"
+            className="mb-0.5 flex items-center gap-1 text-[9px] font-bold tracking-wider text-zinc-400 uppercase"
+          >
+            <Phone className="h-3 w-3 text-cyan-400" />
+            <span>Mobile No</span>
+          </label>
+          <input
+            id="booking-mobile"
+            type="tel"
+            inputMode="tel"
+            maxLength={20}
+            value={mobileNo}
+            onChange={(e) => {
+              if (isValidPhoneInput(e.target.value)) setMobileNo(e.target.value);
+            }}
+            placeholder="Mobile No"
+            className="timer-digits w-full rounded-lg border border-zinc-700/80 bg-[#060911] px-2.5 py-1.5 text-xs font-medium text-white placeholder-zinc-500 outline-none transition focus:border-cyan-500"
+          />
+        </div>
+
+        <div className="col-span-2 min-w-0 sm:col-span-2 lg:col-span-1">
           <label
             htmlFor="booking-track"
-            className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-zinc-400 uppercase sm:mb-1"
+            className="mb-0.5 flex items-center gap-1 text-[9px] font-bold tracking-wider text-zinc-400 uppercase"
           >
-            <Flag className="h-3.5 w-3.5 text-orange-400" />
+            <Flag className="h-3 w-3 text-orange-400" />
             <span>Type RC Track</span>
           </label>
           <ThemedSelect
@@ -977,17 +1121,17 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
               dotColor: opt.color
             }))}
             onChange={handleTrackChange}
-            size="md"
+            size="xs"
             accent="orange"
           />
         </div>
 
-        <div className="col-span-1 min-w-0 sm:col-span-2 lg:col-span-2">
+        <div className="col-span-1 min-w-0 sm:col-span-2 lg:col-span-1">
           <label
             htmlFor="booking-time"
-            className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-zinc-400 uppercase sm:mb-1"
+            className="mb-0.5 flex items-center gap-1 text-[9px] font-bold tracking-wider text-zinc-400 uppercase"
           >
-            <Clock className="h-3.5 w-3.5 text-sky-400" />
+            <Clock className="h-3 w-3 text-sky-400" />
             <span>Time</span>
           </label>
           <ThemedSelect
@@ -996,16 +1140,16 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
             options={formTimeOptions}
             placeholder="Select time"
             onChange={setTimeMinutes}
-            size="md"
+            size="xs"
             accent="cyan"
             className="timer-digits"
           />
         </div>
 
-        <div className="col-span-1 min-w-0 sm:col-span-2 lg:col-span-2">
+        <div className="col-span-1 min-w-0 sm:col-span-2 lg:col-span-1">
           <label
             htmlFor="booking-rate"
-            className="mb-0.5 flex items-center gap-1 text-[10px] font-bold tracking-wider text-zinc-400 uppercase sm:mb-1"
+            className="mb-0.5 flex items-center gap-1 text-[9px] font-bold tracking-wider text-zinc-400 uppercase"
           >
             <IndianRupee className="h-3 w-3 text-emerald-400" />
             <span>Rate</span>
@@ -1019,17 +1163,36 @@ const NewSessionBookingForm: React.FC<NewSessionBookingFormProps> = React.memo((
               if (isValidNumericInput(e.target.value, true)) setRate(e.target.value);
             }}
             placeholder="Enter rate"
-            className="timer-digits w-full rounded-xl border border-zinc-700/80 bg-[#060911] px-2.5 py-1.5 text-sm font-bold text-white placeholder-zinc-500 outline-none transition focus:border-emerald-500 sm:py-2"
+            className="timer-digits w-full rounded-lg border border-zinc-700/80 bg-[#060911] px-2 py-1.5 text-xs font-bold text-white placeholder-zinc-500 outline-none transition focus:border-emerald-500"
           />
         </div>
 
-        <div className="col-span-2 min-w-0 sm:col-span-2 lg:col-span-2">
+        <div className="col-span-2 min-w-0 sm:col-span-2 lg:col-span-1">
+          <label
+            htmlFor="booking-payment"
+            className="mb-0.5 flex items-center gap-1 text-[9px] font-bold tracking-wider text-zinc-400 uppercase"
+          >
+            <Wallet className="h-3 w-3 text-emerald-400" />
+            <span>Pay</span>
+          </label>
+          <ThemedSelect
+            id="booking-payment"
+            value={paymentMethod}
+            options={PAYMENT_OPTIONS}
+            onChange={(val) => setPaymentMethod(val as CafePaymentMethod)}
+            size="xs"
+            accent="zinc"
+            ariaLabel="Payment mode"
+          />
+        </div>
+
+        <div className="col-span-2 min-w-0 sm:col-span-4 lg:col-span-1">
           <button
             type="submit"
             disabled={submitting}
-            className="btn-gamified flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FF7A18] to-[#EA580C] px-4 py-2.5 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-orange-600/35 hover:brightness-110 disabled:opacity-50"
+            className="btn-gamified flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[#FF7A18] to-[#EA580C] px-3 py-1.5 text-[11px] font-extrabold tracking-wider text-white uppercase shadow-md shadow-orange-600/30 hover:brightness-110 disabled:opacity-50"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             <span>{submitting ? 'Adding...' : 'Add Booking'}</span>
           </button>
         </div>
@@ -1150,13 +1313,16 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'READY' | 'RACING' | 'FINISH'>('ALL');
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | CafePaymentMethod>('ALL');
 
   // Inline edit state
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
+  const [editMobile, setEditMobile] = useState('');
   const [editTime, setEditTime] = useState('');
   const [editTrack, setEditTrack] = useState('');
   const [editRate, setEditRate] = useState('');
+  const [editPayment, setEditPayment] = useState<CafePaymentMethod>('CASH');
 
   const recentTimerRef = useRef<number | null>(null);
 
@@ -1235,9 +1401,11 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
     setActionError(null);
     setEditingId(row.id);
     setEditName(row.customer_name);
+    setEditMobile(row.mobile_no ?? '');
     setEditTime(String(row.time_minutes));
     setEditTrack(row.track_type);
     setEditRate(String(row.rate));
+    setEditPayment(row.payment_method ?? 'CASH');
   }, []);
 
   const cancelEdit = useCallback(() => {
@@ -1253,9 +1421,11 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
       await hubStore.updateBooking({
         id: row.id,
         customer_name: editName,
+        mobile_no: editMobile,
         time_minutes: parsedTime,
         track_type: editTrack,
         rate: parsedRate,
+        payment_method: editPayment,
         status: row.status,
         session_id: row.session_id
       });
@@ -1264,7 +1434,7 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to update booking.');
     }
-  }, [editName, editTime, editTrack, editRate, loadBookings]);
+  }, [editName, editMobile, editTime, editTrack, editRate, editPayment, loadBookings]);
 
   const handleDelete = useCallback(
     async (row: BookingRecord) => {
@@ -1296,6 +1466,21 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
     () => bookings.reduce((sum, b) => sum + (Number.isFinite(b.rate) ? b.rate : 0), 0),
     [bookings]
   );
+
+  const paymentTotals = useMemo(() => {
+    let cash = 0;
+    let upi = 0;
+    let card = 0;
+    for (const b of bookings) {
+      const amount = Number.isFinite(b.rate) ? b.rate : 0;
+      const linked = b.session_id ? sessionById.get(b.session_id) : undefined;
+      const mode = b.payment_method ?? linked?.payment_method;
+      if (mode === 'CASH') cash += amount;
+      else if (mode === 'UPI') upi += amount;
+      else if (mode === 'CARD') card += amount;
+    }
+    return { cash, upi, card };
+  }, [bookings, sessionById]);
 
   const liveRacingCount = useMemo(
     () =>
@@ -1335,13 +1520,17 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
       ) {
         return false;
       }
+      if (paymentFilter !== 'ALL') {
+        const mode = b.payment_method ?? linked?.payment_method;
+        if (mode !== paymentFilter) return false;
+      }
       if (q) {
-        const hay = `${b.booking_code} ${b.customer_name} ${b.track_type} ${linked?.car_name ?? ''} ${linked?.session_code ?? ''}`.toLowerCase();
+        const hay = `${b.booking_code} ${b.customer_name} ${b.mobile_no ?? ''} ${b.payment_method ?? ''} ${b.track_type} ${linked?.car_name ?? ''} ${linked?.session_code ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [bookings, sessionById, statusFilter, deferredSearch]);
+  }, [bookings, sessionById, statusFilter, paymentFilter, deferredSearch]);
 
   const handleStartAllPending = useCallback(async () => {
     setActionError(null);
@@ -1364,15 +1553,15 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
         <div className="h-1 w-full shrink-0 bg-gradient-to-r from-[#FF7A18] via-[#00F0FF] to-[#8B5CF6]" />
 
         {/* Table Panel Header */}
-        <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-zinc-800/80 px-3 py-2.5 sm:px-5 sm:py-3">
+        <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 px-3 py-2 sm:px-4">
           <div className="checkered-overlay pointer-events-none absolute inset-0 opacity-20" />
-          <div className="relative z-10 flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-orange-500/40 bg-gradient-to-br from-orange-500/25 to-red-600/15 text-orange-400 shadow-[0_0_16px_rgba(255,107,0,0.35)]">
-              <Flag className="h-4 w-4" />
+          <div className="relative z-10 flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-orange-500/40 bg-gradient-to-br from-orange-500/25 to-red-600/15 text-orange-400 shadow-[0_0_12px_rgba(255,107,0,0.3)]">
+              <Flag className="h-3.5 w-3.5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-black tracking-wide text-white uppercase sm:text-base">
+                <h2 className="text-sm font-black tracking-wide text-white uppercase">
                   Race Grid · Sessions
                 </h2>
                 {liveRacingCount > 0 && (
@@ -1382,9 +1571,6 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
                   </span>
                 )}
               </div>
-              <p className="hidden text-[11px] text-zinc-400 sm:block">
-                Add racers, launch live countdowns, and monitor track slots in real time
-              </p>
             </div>
           </div>
 
@@ -1467,14 +1653,14 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
         )}
 
         {/* Contestant Search & Status Filter Strip */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#070B14]/85 px-3 py-2 sm:px-5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#070B14]/85 px-3 py-1.5 sm:px-4">
           <div className="relative min-w-0 flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search contestant name, track, or #slot..."
+              placeholder="Search name, mobile no, pay mode, track, or #slot..."
               className="w-full rounded-lg border border-zinc-700/80 bg-[#060911] py-1.5 pr-7 pl-8 text-xs text-white placeholder-zinc-500 outline-none focus:border-orange-500"
             />
             {searchQuery && (
@@ -1490,6 +1676,19 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <span className="timer-digits text-[10px] font-semibold text-zinc-400 sm:text-[11px]">
+              Cash {formatInr(paymentTotals.cash, false)} · UPI {formatInr(paymentTotals.upi, false)} · Card {formatInr(paymentTotals.card, false)}
+            </span>
+            <div className="w-26">
+              <ThemedSelect
+                value={paymentFilter}
+                options={PAYMENT_FILTER_OPTIONS}
+                onChange={(val) => setPaymentFilter(val as 'ALL' | CafePaymentMethod)}
+                size="xs"
+                accent="zinc"
+                ariaLabel="Filter by payment mode"
+              />
+            </div>
             {(
               [
                 ['ALL', 'All'],
@@ -1520,25 +1719,27 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
         {isDesktop ? (
           /* Desktop & Tablet Booking Table (Scrollable Horizontally & Vertically) */
           <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs xl:text-sm">
-              <thead className="sticky top-0 z-10 bg-[#070B14]/95 backdrop-blur-md">
-                <tr className="border-b border-orange-500/35 text-[10px] font-black tracking-[0.14em] text-zinc-300 uppercase xl:tracking-[0.16em]">
-                  <th className="px-2.5 py-2.5 text-cyan-300 xl:px-4 xl:py-3">Slot</th>
-                  <th className="px-2.5 py-2.5 xl:px-4 xl:py-3">Racer</th>
-                  <th className="px-2.5 py-2.5 xl:px-4 xl:py-3">Track</th>
-                  <th className="px-2.5 py-2.5 xl:px-4 xl:py-3">Time</th>
-                  <th className="px-2.5 py-2.5 xl:px-4 xl:py-3">Rate</th>
-                  <th className="px-2.5 py-2.5 text-emerald-300 xl:px-4 xl:py-3">Nitro Timer</th>
-                  <th className="py-2.5 pl-2.5 pr-1.5 xl:py-3 xl:pl-4 xl:pr-2">Status</th>
-                  <th className="py-2.5 pl-1.5 pr-2.5 text-left xl:py-3 xl:pl-2 xl:pr-4">Pit Controls</th>
+            <table className="w-full min-w-[880px] border-collapse text-left text-xs xl:text-[13px]">
+              <thead className="sticky top-0 z-10 bg-gradient-to-r from-[#090F1D]/98 via-[#0B1222]/98 to-[#090F1D]/98 backdrop-blur-md">
+                <tr className="border-b border-orange-500/40 text-[10px] font-black tracking-[0.12em] text-zinc-300 uppercase">
+                  <th className="px-2.5 py-2.5 text-cyan-300 xl:px-3">Slot</th>
+                  <th className="px-2.5 py-2.5 text-zinc-200 xl:px-3">Racer</th>
+                  <th className="px-2.5 py-2.5 text-sky-300 xl:px-3">Mobile No</th>
+                  <th className="px-2.5 py-2.5 text-orange-300 xl:px-3">Track</th>
+                  <th className="px-2.5 py-2.5 text-sky-300 xl:px-3">Time</th>
+                  <th className="px-2.5 py-2.5 text-emerald-300 xl:px-3">Rate</th>
+                  <th className="px-2.5 py-2.5 text-purple-300 xl:px-3">Pay</th>
+                  <th className="px-2.5 py-2.5 text-emerald-300 xl:px-3">Nitro Timer</th>
+                  <th className="py-2.5 pl-2.5 pr-1.5 text-zinc-200 xl:pl-3">Status</th>
+                  <th className="py-2.5 pl-1.5 pr-2.5 text-left text-orange-300 xl:pr-3">Pit Controls</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
                 {filteredBookings.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-sm text-zinc-500">
+                    <td colSpan={10} className="px-6 py-12 text-center text-sm text-zinc-500">
                       {bookings.length === 0
-                        ? 'No bookings yet. Use the form above to add a contestant with Name, Time, Type RC Track, and Rate.'
+                        ? 'No bookings yet. Use the form above to add a contestant with Name, Mobile No, Time, Type RC Track, Rate, and Pay.'
                         : 'No contestants match your search or status filter.'}
                     </td>
                   </tr>
@@ -1558,13 +1759,17 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
                         queueRank={queueRankById.get(row.id)}
                         warningThresholdSeconds={warningThresholdSeconds}
                         editName={isEditing ? editName : ''}
+                        editMobile={isEditing ? editMobile : ''}
                         editTrack={isEditing ? editTrack : ''}
                         editTime={isEditing ? editTime : ''}
                         editRate={isEditing ? editRate : ''}
+                        editPayment={isEditing ? editPayment : 'CASH'}
                         onEditNameChange={setEditName}
+                        onEditMobileChange={setEditMobile}
                         onEditTrackChange={setEditTrack}
                         onEditTimeChange={setEditTime}
                         onEditRateChange={setEditRate}
+                        onEditPaymentChange={setEditPayment}
                         onSaveEdit={saveEdit}
                         onCancelEdit={cancelEdit}
                         onBeginEdit={beginEdit}
@@ -1588,7 +1793,7 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
             {filteredBookings.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500">
                 {bookings.length === 0
-                  ? 'No bookings yet. Use the form above to add a contestant with Name, Time, Type RC Track, and Rate.'
+                  ? 'No bookings yet. Use the form above to add a contestant with Name, Mobile No, Time, Type RC Track, Rate, and Pay.'
                   : 'No contestants match your search or status filter.'}
               </div>
             ) : (
@@ -1607,13 +1812,17 @@ export const NewSessionView: React.FC<NewSessionViewProps> = React.memo(({
                     queueRank={queueRankById.get(row.id)}
                     warningThresholdSeconds={warningThresholdSeconds}
                     editName={isEditing ? editName : ''}
+                    editMobile={isEditing ? editMobile : ''}
                     editTrack={isEditing ? editTrack : ''}
                     editTime={isEditing ? editTime : ''}
                     editRate={isEditing ? editRate : ''}
+                    editPayment={isEditing ? editPayment : 'CASH'}
                     onEditNameChange={setEditName}
+                    onEditMobileChange={setEditMobile}
                     onEditTrackChange={setEditTrack}
                     onEditTimeChange={setEditTime}
                     onEditRateChange={setEditRate}
+                    onEditPaymentChange={setEditPayment}
                     onSaveEdit={saveEdit}
                     onCancelEdit={cancelEdit}
                     onBeginEdit={beginEdit}

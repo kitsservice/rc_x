@@ -38,6 +38,7 @@ export interface RacingType {
 export interface CustomerRecord {
   id: number;
   name: string;
+  mobile_no?: string;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +54,7 @@ export interface SessionRecord {
   session_code: string;
   customer_id: number;
   customer_name: string;
+  mobile_no?: string;
   car_id: number;
   car_name: string;
   car_code: string;
@@ -62,6 +64,7 @@ export interface SessionRecord {
   allocated_minutes: number;
   allocated_seconds: number;
   rate?: number;
+  payment_method?: CafePaymentMethod;
   booking_id?: number;
   started_at: number;
   ended_at: number | null;
@@ -96,10 +99,12 @@ export interface DashboardStats {
 
 export interface CreateSessionInput {
   customerName: string;
+  mobileNo?: string;
   carId?: number;
   racingTypeId: number;
   allocatedMinutes: number;
   rate?: number;
+  paymentMethod?: CafePaymentMethod;
   bookingId?: number;
 }
 
@@ -148,9 +153,11 @@ export interface BookingRecord {
   id: number;
   booking_code: string;
   customer_name: string;
+  mobile_no?: string;
   time_minutes: number;
   track_type: string;
   rate: number;
+  payment_method?: CafePaymentMethod;
   status: BookingStatus;
   session_id?: number;
   created_at: string;
@@ -160,9 +167,11 @@ export interface BookingRecord {
 export interface BookingInput {
   id?: number;
   customer_name: string;
+  mobile_no?: string;
   time_minutes: number;
   track_type: string;
   rate: number;
+  payment_method?: CafePaymentMethod;
   status?: BookingStatus;
   session_id?: number;
 }

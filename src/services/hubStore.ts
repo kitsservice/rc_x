@@ -4,6 +4,7 @@ import type {
   BookingRecord,
   CafeMenuCategory,
   CafeMenuItem,
+  CafePaymentMethod,
   CafeRevenueInput,
   CafeRevenueRecord,
   CarInput,
@@ -30,6 +31,7 @@ import {
   downloadExcelWorkbook,
   excelDateCell,
   excelDateTimeCell,
+  excelTimeCell,
   type ExcelCellValue
 } from '../utils/excel';
 import { formatLocalDateKey, formatTimeShort, getDateRangeBounds } from '../utils/timer';
@@ -423,13 +425,19 @@ function syncLinkedBookingStatus(sessionId: number, status: BookingRecord['statu
 
 function validateBookingInput(input: BookingInput): {
   customer_name: string;
+  mobile_no?: string;
   track_type: string;
   time_minutes: number;
   rate: number;
+  payment_method?: CafePaymentMethod;
 } {
   const customer_name = input.customer_name.trim();
   const track_type = input.track_type.trim();
+  const rawMobile = input.mobile_no !== undefined ? input.mobile_no.trim() : undefined;
   if (!customer_name) throw new Error('Name is required.');
+  if (rawMobile && !/^[+\d\s()-]{5,20}$/.test(rawMobile)) {
+    throw new Error('Mobile No must be 5 to 20 phone characters.');
+  }
   if (!track_type) throw new Error('Type RC Track is required.');
   if (!Number.isFinite(input.time_minutes) || input.time_minutes < 1 || input.time_minutes > 480) {
     throw new Error('Time must be between 1 and 480 minutes.');
@@ -437,11 +445,21 @@ function validateBookingInput(input: BookingInput): {
   if (!Number.isFinite(input.rate) || input.rate < 0) {
     throw new Error('Rate must be 0 or greater.');
   }
+  if (
+    input.payment_method !== undefined &&
+    input.payment_method !== 'CASH' &&
+    input.payment_method !== 'UPI' &&
+    input.payment_method !== 'CARD'
+  ) {
+    throw new Error('Payment mode must be Cash, UPI, or Card.');
+  }
   return {
     customer_name,
+    mobile_no: rawMobile || undefined,
     track_type,
     time_minutes: Math.round(input.time_minutes),
-    rate: Math.round(input.rate * 100) / 100
+    rate: Math.round(input.rate * 100) / 100,
+    payment_method: input.payment_method
   };
 }
 
@@ -537,9 +555,11 @@ export interface MergedRcRecord {
   key: string;
   code: string;
   customer: string;
+  mobileNo: string;
   track: string;
   minutes: number;
   rate: number;
+  paymentMethod?: CafePaymentMethod;
   car: string;
   startTime: string;
   endTime: string;
@@ -579,9 +599,11 @@ export function buildMergedRcRecords(
       key: `b-${b.id}`,
       code: linked ? linked.session_code : b.booking_code,
       customer: b.customer_name,
+      mobileNo: b.mobile_no ?? linked?.mobile_no ?? '',
       track: linked ? linked.racing_type_name : b.track_type,
       minutes: linked ? linked.allocated_minutes : b.time_minutes,
       rate: linked?.rate ?? b.rate,
+      paymentMethod: b.payment_method ?? linked?.payment_method,
       car: linked?.car_name ?? '',
       startTime: linked ? formatTimeShort(linked.started_at) : '',
       endTime: linked?.ended_at ? formatTimeShort(linked.ended_at) : '',
@@ -599,9 +621,11 @@ export function buildMergedRcRecords(
       key: `s-${s.id}`,
       code: s.session_code,
       customer: s.customer_name,
+      mobileNo: s.mobile_no ?? '',
       track: s.racing_type_name,
       minutes: s.allocated_minutes,
       rate: s.rate ?? 0,
+      paymentMethod: s.payment_method,
       car: s.car_name,
       startTime: formatTimeShort(s.started_at),
       endTime: s.ended_at ? formatTimeShort(s.ended_at) : '',
@@ -630,7 +654,7 @@ export function filterSessionHistory(
       return false;
     }
     if (search) {
-      const hay = `${s.session_code} ${s.customer_name} ${s.car_name} ${s.car_code} ${s.racing_type_name}`.toLowerCase();
+      const hay = `${s.session_code} ${s.customer_name} ${s.mobile_no ?? ''} ${s.payment_method ?? ''} ${s.car_name} ${s.car_code} ${s.racing_type_name}`.toLowerCase();
       if (!hay.includes(search)) return false;
     }
     if (hasDateFilter && (s.started_at < startMs || s.started_at >= endMs)) {
@@ -834,17 +858,24 @@ export const hubStore = {
       throw new Error('Selected racing type is unavailable.');
     }
 
+    const mobileNo = (input.mobileNo ?? '').trim() || undefined;
     const customers = [...readJson<CustomerRecord[]>(KEYS.customers, [])];
     const customerIdx = customers.findIndex((c) => c.name.toLowerCase() === customerName.toLowerCase());
     const stamp = nowIso();
     let customer: CustomerRecord;
     if (customerIdx !== -1) {
-      customer = { ...customers[customerIdx], name: customerName, updated_at: stamp };
+      customer = {
+        ...customers[customerIdx],
+        name: customerName,
+        mobile_no: mobileNo ?? customers[customerIdx].mobile_no,
+        updated_at: stamp
+      };
       customers[customerIdx] = customer;
     } else {
       customer = {
         id: await nextId('customer'),
         name: customerName,
+        mobile_no: mobileNo,
         created_at: stamp,
         updated_at: stamp
       };
@@ -859,6 +890,7 @@ export const hubStore = {
       session_code: `#S${String(newId).padStart(3, '0')}`,
       customer_id: customer.id,
       customer_name: customer.name,
+      mobile_no: mobileNo,
       car_id: resolvedCarId,
       car_name: resolvedCarName,
       car_code: resolvedCarCode,
@@ -868,6 +900,7 @@ export const hubStore = {
       allocated_minutes: input.allocatedMinutes,
       allocated_seconds: input.allocatedMinutes * 60,
       rate: input.rate,
+      payment_method: input.paymentMethod,
       booking_id: input.bookingId,
       started_at: Date.now(),
       ended_at: null,
@@ -1288,16 +1321,18 @@ export const hubStore = {
     const expenses = readJson<ExpenseRecord[]>(KEYS.expenses, []);
 
     const sessionRows: Array<Array<ExcelCellValue>> = [
-      ['Date', 'Session ID', 'Customer Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'RC Car', 'Start Time', 'End Time', 'Status'],
+      ['Date', 'Session ID', 'Customer Name', 'Mobile No', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'Payment', 'RC Car', 'Start Time', 'End Time', 'Status'],
       ...[...sessions]
         .sort((a, b) => b.started_at - a.started_at)
         .map((s) => [
           excelDateCell(s.started_at),
           s.session_code,
           s.customer_name,
+          s.mobile_no ?? '',
           s.racing_type_name,
           s.allocated_minutes,
           s.rate ?? 0,
+          s.payment_method ?? '',
           s.car_name,
           excelDateTimeCell(s.started_at),
           excelDateTimeCell(s.ended_at),
@@ -1306,16 +1341,18 @@ export const hubStore = {
     ];
 
     const bookingRows: Array<Array<ExcelCellValue>> = [
-      ['Date', 'Booking ID', 'Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'Status', 'Created At'],
+      ['Date', 'Booking ID', 'Name', 'Mobile No', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'Payment', 'Status', 'Created At'],
       ...[...bookings]
         .sort((a, b) => b.id - a.id)
         .map((b) => [
           excelDateCell(b.created_at),
           b.booking_code,
           b.customer_name,
+          b.mobile_no ?? '',
           b.track_type,
           b.time_minutes,
           b.rate,
+          b.payment_method ?? '',
           b.status,
           excelDateTimeCell(b.created_at)
         ])
@@ -1341,11 +1378,12 @@ export const hubStore = {
     ];
 
     const expenseRows: Array<Array<ExcelCellValue>> = [
-      ['Date', 'Expense ID', 'Title', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Recorded At'],
+      ['Date', 'Time', 'Expense ID', 'Title', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Recorded At'],
       ...[...expenses]
         .sort((a, b) => b.recorded_at - a.recorded_at)
         .map((e) => [
           excelDateCell(e.recorded_at),
+          excelTimeCell(e.recorded_at),
           e.expense_code,
           e.title,
           e.category,
@@ -1467,31 +1505,71 @@ export const hubStore = {
 
     let totalMinutes = 0;
     let totalRate = 0;
+    let cashTotal = 0;
+    let cashCount = 0;
+    let upiTotal = 0;
+    let upiCount = 0;
+    let cardTotal = 0;
+    let cardCount = 0;
+    let unsetTotal = 0;
+    let unsetCount = 0;
     const sheetRows: Array<Array<ExcelCellValue>> = [
-      ['Date', 'Code', 'Name', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'RC Car', 'Start Time', 'End Time', 'Status']
+      ['Date', 'Code', 'Name', 'Mobile No', 'Type RC Track', 'Time (Min)', 'Rate (INR)', 'Payment', 'RC Car', 'Start Time', 'End Time', 'Status']
     ];
     for (const r of rows) {
       totalMinutes += r.minutes;
       totalRate += r.rate;
+      if (r.paymentMethod === 'CASH') {
+        cashTotal += r.rate;
+        cashCount += 1;
+      } else if (r.paymentMethod === 'UPI') {
+        upiTotal += r.rate;
+        upiCount += 1;
+      } else if (r.paymentMethod === 'CARD') {
+        cardTotal += r.rate;
+        cardCount += 1;
+      } else {
+        unsetTotal += r.rate;
+        unsetCount += 1;
+      }
       sheetRows.push([
         excelDateCell(r.timeMs),
         r.code,
         r.customer,
+        r.mobileNo,
         r.track,
         r.minutes,
         r.rate,
+        r.paymentMethod ?? '',
         r.car,
         excelDateTimeCell(r.startedAtMs),
         excelDateTimeCell(r.endedAtMs),
         r.status
       ]);
     }
-    sheetRows.push(['TOTAL', `${rows.length} Records`, '', '', totalMinutes, totalRate, '', '', '', '']);
+    sheetRows.push(['TOTAL', `${rows.length} Records`, '', '', '', totalMinutes, totalRate, '', '', '', '', '']);
+
+    const paymentSummaryRows: Array<Array<ExcelCellValue>> = [
+      ['Payment Mode', 'Records', 'Amount (INR)'],
+      ['Cash', cashCount, cashTotal],
+      ['UPI', upiCount, upiTotal],
+      ['Card', cardCount, cardTotal]
+    ];
+    if (unsetCount > 0) {
+      paymentSummaryRows.push(['Unspecified', unsetCount, unsetTotal]);
+    }
+    paymentSummaryRows.push(['TOTAL', rows.length, totalRate]);
 
     const filename = downloadExcelWorkbook(`rc-racing-data-${fileLabel}.xlsx`, [
       {
         name: sheetLabel,
         rows: sheetRows,
+        hasHeader: true,
+        highlightLastRow: true
+      },
+      {
+        name: 'Payment Summary',
+        rows: paymentSummaryRows,
         hasHeader: true,
         highlightLastRow: true
       }
@@ -1516,6 +1594,7 @@ export const hubStore = {
       id: newId,
       booking_code: `#B${String(newId).padStart(3, '0')}`,
       ...validated,
+      payment_method: validated.payment_method ?? 'CASH',
       status: input.status ?? 'PENDING',
       created_at: stamp,
       updated_at: stamp
@@ -1536,6 +1615,9 @@ export const hubStore = {
     const updated: BookingRecord = {
       ...list[idx],
       ...validated,
+      mobile_no: input.mobile_no !== undefined ? validated.mobile_no : list[idx].mobile_no,
+      payment_method:
+        input.payment_method !== undefined ? validated.payment_method : list[idx].payment_method,
       status: input.status ?? list[idx].status,
       session_id: input.session_id ?? list[idx].session_id,
       updated_at: nowIso()
@@ -1977,21 +2059,23 @@ export const hubStore = {
     cafeSheetRows.push(['TOTAL', `${cafeOrders.length} Orders`, '', '', '', '', '', cafeTotal, '', '']);
 
     const rcSheetRows: Array<Array<ExcelCellValue>> = [
-      ['Date', 'Code', 'Customer', 'Track Type', 'Minutes', 'Rate (INR)', 'Status', 'Date & Time']
+      ['Date', 'Code', 'Customer', 'Mobile No', 'Track Type', 'Minutes', 'Rate (INR)', 'Payment', 'Status', 'Date & Time']
     ];
     for (const r of rcRowsList) {
       rcSheetRows.push([
         excelDateCell(r.timeMs),
         r.code,
         r.customer,
+        r.mobileNo,
         r.track,
         r.minutes,
         r.rate,
+        r.paymentMethod ?? '',
         r.status,
         excelDateTimeCell(r.timeMs)
       ]);
     }
-    rcSheetRows.push(['TOTAL', `${rcRowsList.length} Sessions`, '', '', '', rcTotal, '', '']);
+    rcSheetRows.push(['TOTAL', `${rcRowsList.length} Sessions`, '', '', '', '', rcTotal, '', '', '']);
 
     const filename = downloadExcelWorkbook(`cafe-and-rc-revenue-${fileLabel}.xlsx`, [
       { name: 'Combined Summary', rows: summaryRows, hasHeader: true, highlightLastRow: true },
@@ -2242,11 +2326,12 @@ export const hubStore = {
     categoryRows.push(['TOTAL', expenses.length, totalExpenses]);
 
     const expenseSheetRows: Array<Array<ExcelCellValue>> = [
-      ['Date', 'Code', 'Title / Description', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Date & Time']
+      ['Date', 'Time', 'Code', 'Title / Description', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Date & Time']
     ];
     for (const e of expenses) {
       expenseSheetRows.push([
         excelDateCell(e.recorded_at),
+        excelTimeCell(e.recorded_at),
         e.expense_code,
         e.title,
         e.category,
@@ -2257,7 +2342,7 @@ export const hubStore = {
         excelDateTimeCell(e.recorded_at)
       ]);
     }
-    expenseSheetRows.push(['TOTAL', `${expenses.length} Expenses`, '', '', '', totalExpenses, '', '', '']);
+    expenseSheetRows.push(['TOTAL', '', `${expenses.length} Expenses`, '', '', '', totalExpenses, '', '', '']);
 
     const filename = downloadExcelWorkbook(`rc-expenses-${fileLabel}.xlsx`, [
       { name: 'Profit & Loss Summary', rows: summaryRows, hasHeader: true, highlightLastRow: true },

@@ -2,6 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import {
   AlertCircle,
   Check,
+  Clock,
   CreditCard,
   Download,
   Edit3,
@@ -25,12 +26,12 @@ import type {
   ExpenseRecord,
   SessionRecord
 } from '../types';
-import { useIsDesktop } from '../utils/clock';
+import { useIsDesktop, useSecondNow } from '../utils/clock';
 import {
   formatDateTime,
   formatInr,
   formatLocalDateKey,
-  formatTimeHM,
+  formatTimeShort,
   getDateRangeBounds,
   isValidNumericInput
 } from '../utils/timer';
@@ -68,10 +69,26 @@ const CATEGORY_COLORS: Record<string, string> = {
   Other: '#94A3B8'
 };
 
-const shortDateFormatter = new Intl.DateTimeFormat(undefined, {
+const fullDateFormatter = new Intl.DateTimeFormat(undefined, {
   month: 'short',
-  day: 'numeric'
+  day: 'numeric',
+  year: 'numeric'
 });
+
+const AutoTimestampBadge: React.FC<{ enabled: boolean }> = React.memo(({ enabled }) => {
+  const nowMs = useSecondNow(enabled);
+  return (
+    <div className="timer-digits inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#060912] px-2.5 py-1 text-[11px] font-semibold text-zinc-300">
+      <Clock className="h-3 w-3 shrink-0 text-rose-400" />
+      <span className="text-zinc-400">Date &amp; Time:</span>
+      <span className="text-zinc-100">
+        {fullDateFormatter.format(nowMs)} · {formatTimeShort(nowMs)}
+      </span>
+    </div>
+  );
+});
+
+AutoTimestampBadge.displayName = 'AutoTimestampBadge';
 
 const PAYMENT_METHODS: Array<{ value: CafePaymentMethod; label: string }> = [
   { value: 'CASH', label: 'Cash' },
@@ -124,12 +141,14 @@ const PAYMENT_BADGES: Record<CafePaymentMethod, React.ReactNode> = {
 };
 
 interface ExpenseFormProps {
+  isActive: boolean;
   externalError: string | null;
   onClearExternalError: () => void;
   onExpenseCreated: (createdId: number) => Promise<void>;
 }
 
 const ExpenseForm: React.FC<ExpenseFormProps> = React.memo(({
+  isActive,
   externalError,
   onClearExternalError,
   onExpenseCreated
@@ -174,7 +193,8 @@ const ExpenseForm: React.FC<ExpenseFormProps> = React.memo(({
         category,
         paid_to: paidTo.trim() || 'General',
         amount: parsedAmount,
-        payment_method: paymentMethod
+        payment_method: paymentMethod,
+        recorded_at: Date.now()
       });
       setTitle('');
       setPaidTo('');
@@ -283,6 +303,10 @@ const ExpenseForm: React.FC<ExpenseFormProps> = React.memo(({
             </span>
           </button>
         </div>
+      </div>
+
+      <div className="mt-2 flex items-center justify-end">
+        <AutoTimestampBadge enabled={isActive} />
       </div>
     </form>
   );
@@ -411,8 +435,8 @@ const ExpenseRow: React.FC<ExpenseItemProps> = React.memo(({
       )}
     </td>
     <td className="timer-digits px-2 py-2.5 text-[11px] text-zinc-400" title={formatDateTime(row.recorded_at)}>
-      <div className="leading-tight font-medium text-zinc-300">{formatTimeHM(row.recorded_at)}</div>
-      <div className="text-[10px] text-zinc-500">{shortDateFormatter.format(row.recorded_at)}</div>
+      <div className="leading-tight font-medium text-zinc-200">{formatTimeShort(row.recorded_at)}</div>
+      <div className="text-[10px] text-zinc-400">{fullDateFormatter.format(row.recorded_at)}</div>
     </td>
     <td className="py-2.5 pl-2 pr-3 text-right">
       <div className="inline-flex items-center gap-1">
@@ -562,7 +586,7 @@ const ExpenseMobileCard: React.FC<ExpenseItemProps> = React.memo(({
               </span>
             </div>
             <div className="mt-1 text-[11px] font-semibold text-zinc-400">
-              {row.paid_to} · {formatTimeHM(row.recorded_at)}
+              {row.paid_to} · {formatTimeShort(row.recorded_at)}
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -584,7 +608,9 @@ const ExpenseMobileCard: React.FC<ExpenseItemProps> = React.memo(({
           </div>
         </div>
         <div className="mt-2 flex items-center justify-between border-t border-zinc-800/70 pt-2">
-          <span className="text-[11px] text-zinc-400">{formatDateTime(row.recorded_at)}</span>
+          <span className="timer-digits text-[11px] text-zinc-400">
+            {fullDateFormatter.format(row.recorded_at)} · {formatTimeShort(row.recorded_at)}
+          </span>
           <span className="timer-digits font-extrabold text-rose-400">
             {formatInr(row.amount)}
           </span>
@@ -1038,6 +1064,7 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
 
         {/* Quick Expense Entry Form */}
         <ExpenseForm
+          isActive={isActive}
           externalError={actionError}
           onClearExternalError={clearActionError}
           onExpenseCreated={handleExpenseCreated}
@@ -1114,7 +1141,7 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
                       <th className="w-24 px-2 py-2.5">Paid To</th>
                       <th className="w-22 px-2 py-2.5">Amount</th>
                       <th className="w-22 px-2 py-2.5">Pay</th>
-                      <th className="w-22 px-2 py-2.5">Time</th>
+                      <th className="w-28 px-2 py-2.5">Date &amp; Time</th>
                       <th className="w-20 py-2.5 pl-2 pr-3 text-right">Actions</th>
                     </tr>
                   </thead>

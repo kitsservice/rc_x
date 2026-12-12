@@ -33,6 +33,7 @@ import { useIsDesktop } from '../utils/clock';
 import { formatInr, formatLocalDateKey, formatTimeHM } from '../utils/timer';
 import { SessionCard } from './SessionCard';
 import type { ConfirmDialogOptions } from './ui/ConfirmModal';
+import { PAYMENT_BADGES } from './ui/PaymentBadge';
 import { ThemedSelect, type SelectOption } from './ui/ThemedSelect';
 import type { ToastTone } from './ui/ToastContainer';
 
@@ -119,6 +120,9 @@ const RecentSessionRow: React.FC<RecentSessionRowProps> = React.memo(({ row, onD
       <td className="timer-digits whitespace-nowrap py-2 pr-2 font-bold text-emerald-400 xl:pr-3">
         {row.rate !== undefined ? formatInr(row.rate, false) : '—'}
       </td>
+      <td className="whitespace-nowrap py-2 pr-2 xl:pr-3">
+        {row.payment_method ? PAYMENT_BADGES[row.payment_method] : <span className="text-zinc-600">—</span>}
+      </td>
       <td className="timer-digits whitespace-nowrap py-2 pr-2 text-zinc-300 xl:pr-3">{formatTimeHM(row.started_at)}</td>
       <td className="timer-digits whitespace-nowrap py-2 pr-2 text-zinc-300 xl:pr-3">{formatTimeHM(estEnd)}</td>
       <td className="whitespace-nowrap py-2 pr-2 text-right xl:pr-3">{SESSION_STATUS_BADGES[row.status]}</td>
@@ -172,9 +176,12 @@ const RecentSessionMobileCard: React.FC<RecentSessionRowProps> = React.memo(
           <span className="timer-digits text-zinc-300">
             {row.allocated_minutes} min · {formatTimeHM(row.started_at)} – {formatTimeHM(estEnd)}
           </span>
-          <span className="timer-digits font-bold text-emerald-400">
-            {row.rate !== undefined ? formatInr(row.rate, false) : '—'}
-          </span>
+          <div className="flex items-center gap-2">
+            {row.payment_method && PAYMENT_BADGES[row.payment_method]}
+            <span className="timer-digits font-bold text-emerald-400">
+              {row.rate !== undefined ? formatInr(row.rate, false) : '—'}
+            </span>
+          </div>
         </div>
       </div>
     );
@@ -621,6 +628,7 @@ export const DashboardView: React.FC<DashboardViewProps> = React.memo(({
                     <th className="py-2 pr-2 xl:pr-3">Type</th>
                     <th className="py-2 pr-2 xl:pr-3">Duration</th>
                     <th className="py-2 pr-2 xl:pr-3">Rate</th>
+                    <th className="py-2 pr-2 xl:pr-3">Pay</th>
                     <th className="py-2 pr-2 xl:pr-3">Start Time</th>
                     <th className="py-2 pr-2 xl:pr-3">End Time</th>
                     <th className="py-2 pr-2 text-right xl:pr-3">Status</th>
@@ -630,7 +638,7 @@ export const DashboardView: React.FC<DashboardViewProps> = React.memo(({
                 <tbody className="divide-y divide-zinc-800/60">
                   {filteredRecentSessions.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-8 text-center text-xs text-zinc-500">
+                      <td colSpan={11} className="py-8 text-center text-xs text-zinc-500">
                         {recentSessions.length === 0
                           ? 'No sessions recorded yet. Start a session to populate recent race logs.'
                           : 'No sessions match the current search or filter.'}

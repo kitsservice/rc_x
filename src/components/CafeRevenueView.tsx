@@ -851,13 +851,14 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
     const q = deferredSearch.trim().toLowerCase();
     return rcEntries.filter((r) => {
       if (r.timeMs < filterStart || r.timeMs >= filterEnd) return false;
+      if (paymentFilter !== 'ALL' && r.paymentMethod !== paymentFilter) return false;
       if (q) {
-        const hay = `${r.code} ${r.customer} ${r.track}`.toLowerCase();
+        const hay = `${r.code} ${r.customer} ${r.paymentMethod ?? ''} ${r.track}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [rcEntries, filterStart, filterEnd, deferredSearch]);
+  }, [rcEntries, filterStart, filterEnd, paymentFilter, deferredSearch]);
 
   const periodSummary = useMemo(() => {
     let cafeTotal = 0;
@@ -872,9 +873,15 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
     }
 
     let rcTotal = 0;
+    let rcCashTotal = 0;
+    let rcUpiTotal = 0;
+    let rcCardTotal = 0;
     const trackMap = new Map<string, { count: number; total: number }>();
     for (const r of filteredRcEntries) {
       rcTotal += r.rate;
+      if (r.paymentMethod === 'CASH') rcCashTotal += r.rate;
+      else if (r.paymentMethod === 'UPI') rcUpiTotal += r.rate;
+      else if (r.paymentMethod === 'CARD') rcCardTotal += r.rate;
       const cur = trackMap.get(r.track) ?? { count: 0, total: 0 };
       cur.count += 1;
       cur.total += r.rate;
@@ -895,6 +902,9 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
       upiTotal,
       cardTotal,
       rcTotal,
+      rcCashTotal,
+      rcUpiTotal,
+      rcCardTotal,
       combinedTotal,
       cafeSharePct,
       rcSharePct,
@@ -1363,6 +1373,9 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
                   {filteredRcEntries.length} session{filteredRcEntries.length === 1 ? '' : 's'}
                 </span>
               </div>
+              <div className="timer-digits mb-2.5 text-[11px] text-zinc-400">
+                Cash {formatInr(periodSummary.rcCashTotal)} · UPI {formatInr(periodSummary.rcUpiTotal)} · Card {formatInr(periodSummary.rcCardTotal)}
+              </div>
 
               {periodSummary.trackBreakdown.length === 0 ? (
                 <p className="py-3 text-center text-xs text-zinc-500">
@@ -1418,6 +1431,7 @@ export const CafeRevenueView: React.FC<CafeRevenueViewProps> = React.memo(({
                         </div>
                         <div className="truncate text-[10px] text-zinc-500">
                           {entry.track} · {formatTimeHM(entry.timeMs)}
+                          {entry.paymentMethod ? ` · ${entry.paymentMethod}` : ''}
                         </div>
                       </div>
                       <span className="timer-digits shrink-0 font-bold text-emerald-400">

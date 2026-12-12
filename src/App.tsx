@@ -551,19 +551,23 @@ export const App: React.FC = () => {
 
       const created = await hubStore.createSession({
         customerName: booking.customer_name,
+        mobileNo: booking.mobile_no,
         carId: targetCarId,
         racingTypeId: matchingType.id,
         allocatedMinutes: booking.time_minutes,
         rate: booking.rate,
+        paymentMethod: booking.payment_method,
         bookingId: booking.id
       });
 
       await hubStore.updateBooking({
         id: booking.id,
         customer_name: booking.customer_name,
+        mobile_no: booking.mobile_no,
         time_minutes: booking.time_minutes,
         track_type: booking.track_type,
         rate: booking.rate,
+        payment_method: booking.payment_method,
         status: 'STARTED',
         session_id: created.id
       });
@@ -608,19 +612,23 @@ export const App: React.FC = () => {
 
         const created = await hubStore.createSession({
           customerName: booking.customer_name,
+          mobileNo: booking.mobile_no,
           carId: targetCarId,
           racingTypeId: matchingType.id,
           allocatedMinutes: booking.time_minutes,
           rate: booking.rate,
+          paymentMethod: booking.payment_method,
           bookingId: booking.id
         });
 
         await hubStore.updateBooking({
           id: booking.id,
           customer_name: booking.customer_name,
+          mobile_no: booking.mobile_no,
           time_minutes: booking.time_minutes,
           track_type: booking.track_type,
           rate: booking.rate,
+          payment_method: booking.payment_method,
           status: 'STARTED',
           session_id: created.id
         });
