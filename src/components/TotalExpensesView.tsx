@@ -7,9 +7,11 @@ import {
   Download,
   Edit3,
   IndianRupee,
+  Lock,
   Plus,
   Receipt,
   Search,
+  ShieldCheck,
   Smartphone,
   Trash2,
   TrendingDown,
@@ -28,6 +30,14 @@ import type {
 } from '../types';
 import { useIsDesktop, useSecondNow } from '../utils/clock';
 import {
+  CATEGORY_COLORS,
+  CATEGORY_OPTIONS,
+  EXPENSE_CATEGORIES,
+  PAYMENT_FILTER_OPTIONS,
+  PAYMENT_OPTIONS,
+  expenseFullDateFormatter
+} from '../utils/expenses';
+import {
   formatDateTime,
   formatInr,
   formatLocalDateKey,
@@ -41,39 +51,13 @@ import type { ToastTone } from './ui/ToastContainer';
 
 interface TotalExpensesViewProps {
   isActive?: boolean;
+  isAdminUnlocked?: boolean;
   activeSessions: SessionRecord[];
   allSessions: SessionRecord[];
+  onOpenAdminExpenses: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
   onConfirm: (options: ConfirmDialogOptions) => Promise<boolean>;
 }
-
-const EXPENSE_CATEGORIES: readonly string[] = [
-  'RC Maintenance',
-  'Cafe Supplies',
-  'Track & Equipment',
-  'Electricity',
-  'Staff & Wages',
-  'Rent & Facility',
-  'Marketing',
-  'Other'
-];
-
-const CATEGORY_COLORS: Record<string, string> = {
-  'RC Maintenance': '#FF7A18',
-  'Cafe Supplies': '#F59E0B',
-  'Track & Equipment': '#00D4FF',
-  Electricity: '#38BDF8',
-  'Staff & Wages': '#A855F7',
-  'Rent & Facility': '#EC4899',
-  Marketing: '#10B981',
-  Other: '#94A3B8'
-};
-
-const fullDateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric'
-});
 
 const AutoTimestampBadge: React.FC<{ enabled: boolean }> = React.memo(({ enabled }) => {
   const nowMs = useSecondNow(enabled);
@@ -82,42 +66,13 @@ const AutoTimestampBadge: React.FC<{ enabled: boolean }> = React.memo(({ enabled
       <Clock className="h-3 w-3 shrink-0 text-rose-400" />
       <span className="text-zinc-400">Date &amp; Time:</span>
       <span className="text-zinc-100">
-        {fullDateFormatter.format(nowMs)} · {formatTimeShort(nowMs)}
+        {expenseFullDateFormatter.format(nowMs)} · {formatTimeShort(nowMs)}
       </span>
     </div>
   );
 });
 
 AutoTimestampBadge.displayName = 'AutoTimestampBadge';
-
-const PAYMENT_METHODS: Array<{ value: CafePaymentMethod; label: string }> = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'UPI', label: 'UPI' },
-  { value: 'CARD', label: 'Card' }
-];
-
-const PAYMENT_OPTIONS: readonly SelectOption[] = PAYMENT_METHODS.map((pm) => ({
-  value: pm.value,
-  label: pm.label
-}));
-
-const PAYMENT_FILTER_OPTIONS: readonly SelectOption[] = [
-  { value: 'ALL', label: 'All Pay' },
-  { value: 'CASH', label: 'Cash', dotColor: '#34d399' },
-  { value: 'UPI', label: 'UPI', dotColor: '#22d3ee' },
-  { value: 'CARD', label: 'Card', dotColor: '#a855f7' }
-];
-
-const CATEGORY_OPTIONS: readonly SelectOption[] = EXPENSE_CATEGORIES.map((cat) => ({
-  value: cat,
-  label: cat,
-  dotColor: CATEGORY_COLORS[cat] ?? '#94A3B8'
-}));
-
-const CATEGORY_FILTER_OPTIONS: readonly SelectOption[] = [
-  { value: 'ALL', label: 'All Categories' },
-  ...CATEGORY_OPTIONS
-];
 
 const PAYMENT_BADGES: Record<CafePaymentMethod, React.ReactNode> = {
   UPI: (
@@ -387,6 +342,11 @@ const ExpenseRow: React.FC<ExpenseItemProps> = React.memo(({
           <div className="truncate text-[13px] font-semibold text-white" title={row.title}>
             {row.title}
           </div>
+          {row.notes && (
+            <div className="truncate text-[10px] text-zinc-400" title={row.notes}>
+              Note: {row.notes}
+            </div>
+          )}
         </div>
       )}
     </td>
@@ -436,7 +396,7 @@ const ExpenseRow: React.FC<ExpenseItemProps> = React.memo(({
     </td>
     <td className="timer-digits px-2 py-2.5 text-[11px] text-zinc-400" title={formatDateTime(row.recorded_at)}>
       <div className="leading-tight font-medium text-zinc-200">{formatTimeShort(row.recorded_at)}</div>
-      <div className="text-[10px] text-zinc-400">{fullDateFormatter.format(row.recorded_at)}</div>
+      <div className="text-[10px] text-zinc-400">{expenseFullDateFormatter.format(row.recorded_at)}</div>
     </td>
     <td className="py-2.5 pl-2 pr-3 text-right">
       <div className="inline-flex items-center gap-1">
@@ -588,6 +548,9 @@ const ExpenseMobileCard: React.FC<ExpenseItemProps> = React.memo(({
             <div className="mt-1 text-[11px] font-semibold text-zinc-400">
               {row.paid_to} · {formatTimeShort(row.recorded_at)}
             </div>
+            {row.notes && (
+              <div className="mt-0.5 text-[10px] text-zinc-400">Note: {row.notes}</div>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
             {PAYMENT_BADGES[row.payment_method]}
@@ -609,7 +572,7 @@ const ExpenseMobileCard: React.FC<ExpenseItemProps> = React.memo(({
         </div>
         <div className="mt-2 flex items-center justify-between border-t border-zinc-800/70 pt-2">
           <span className="timer-digits text-[11px] text-zinc-400">
-            {fullDateFormatter.format(row.recorded_at)} · {formatTimeShort(row.recorded_at)}
+            {expenseFullDateFormatter.format(row.recorded_at)} · {formatTimeShort(row.recorded_at)}
           </span>
           <span className="timer-digits font-extrabold text-rose-400">
             {formatInr(row.amount)}
@@ -624,8 +587,10 @@ ExpenseMobileCard.displayName = 'ExpenseMobileCard';
 
 export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
   isActive = true,
+  isAdminUnlocked = false,
   activeSessions,
   allSessions,
+  onOpenAdminExpenses,
   onNotify,
   onConfirm
 }) => {
@@ -724,6 +689,27 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
   }, [expenses, cafeOrders, rcEntries]);
 
   // Filtered Period Bounds & Entries
+  const categoryFilterOptions = useMemo<readonly SelectOption[]>(() => {
+    const known = new Set<string>(EXPENSE_CATEGORIES);
+    const extras: string[] = [];
+    for (const ex of expenses) {
+      if (ex.category && !known.has(ex.category)) {
+        known.add(ex.category);
+        extras.push(ex.category);
+      }
+    }
+    extras.sort((a, b) => a.localeCompare(b));
+    return [
+      { value: 'ALL', label: 'All Categories' },
+      ...CATEGORY_OPTIONS,
+      ...extras.map((cat) => ({
+        value: cat,
+        label: cat,
+        dotColor: CATEGORY_COLORS[cat] ?? '#94A3B8'
+      }))
+    ];
+  }, [expenses]);
+
   const { startMs: filterStart, endMs: filterEnd } = useMemo(
     () => getDateRangeBounds(datePreset, customDate),
     [datePreset, customDate]
@@ -736,7 +722,7 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
       if (categoryFilter !== 'ALL' && ex.category !== categoryFilter) return false;
       if (paymentFilter !== 'ALL' && ex.payment_method !== paymentFilter) return false;
       if (q) {
-        const hay = `${ex.expense_code} ${ex.title} ${ex.category} ${ex.paid_to}`.toLowerCase();
+        const hay = `${ex.expense_code} ${ex.title} ${ex.category} ${ex.paid_to} ${ex.notes ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -840,6 +826,7 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
           paid_to: editPaidTo,
           amount: parsedAmount,
           payment_method: editPayment,
+          notes: row.notes,
           recorded_at: row.recorded_at
         });
         setEditingId(null);
@@ -1059,6 +1046,20 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
               <Download className="h-3.5 w-3.5" />
               <span>Export Excel</span>
             </button>
+
+            <button
+              type="button"
+              onClick={onOpenAdminExpenses}
+              title="Open Admin-only page to add older & other expenses"
+              className="btn-gamified inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/55 bg-gradient-to-r from-amber-500/25 via-orange-500/20 to-amber-500/15 px-3 py-1.5 text-xs font-extrabold text-amber-200 shadow shadow-amber-600/20 transition hover:border-amber-300 hover:text-white hover:brightness-110"
+            >
+              {isAdminUnlocked ? (
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 text-amber-300" />
+              )}
+              <span>For Admin</span>
+            </button>
           </div>
         </div>
 
@@ -1101,7 +1102,7 @@ export const TotalExpensesView: React.FC<TotalExpensesViewProps> = React.memo(({
                 <div className="w-36">
                   <ThemedSelect
                     value={categoryFilter}
-                    options={CATEGORY_FILTER_OPTIONS}
+                    options={categoryFilterOptions}
                     onChange={setCategoryFilter}
                     size="xs"
                     accent="zinc"

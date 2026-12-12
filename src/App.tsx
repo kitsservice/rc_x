@@ -20,6 +20,7 @@ import {
   VolumeX,
   X
 } from 'lucide-react';
+import { AdminExpensesView } from './components/AdminExpensesView';
 import { AdminLockScreen } from './components/AdminLockScreen';
 import { CafeRevenueView } from './components/CafeRevenueView';
 import { DashboardView } from './components/DashboardView';
@@ -65,14 +66,16 @@ const VALID_TABS: readonly AppTab[] = [
   'new-session',
   'cafe-revenue',
   'total-expenses',
+  'admin-expenses',
   'settings',
   'recycle-bin'
 ];
 const ADMIN_INACTIVITY_LOCK_MS = 15 * 60 * 1000;
 
-const ADMIN_PROTECTED_TABS = new Set<AppTab>(['recycle-bin']);
-const ADMIN_TAB_LABELS: Record<'recycle-bin', string> = {
-  'recycle-bin': 'Recycle Bin'
+const ADMIN_PROTECTED_TABS = new Set<AppTab>(['recycle-bin', 'admin-expenses']);
+const ADMIN_TAB_LABELS: Record<'recycle-bin' | 'admin-expenses', string> = {
+  'recycle-bin': 'Recycle Bin',
+  'admin-expenses': 'Admin Expenses'
 };
 
 function isValidAppTab(value: string | null | undefined): value is AppTab {
@@ -211,11 +214,13 @@ export const App: React.FC = () => {
   const carsRef = useRef<RacingCar[]>([]);
   const racingTypesRef = useRef<RacingType[]>([]);
   const activeTabRef = useRef<AppTab>(activeTab);
+  const isAdminUnlockedRef = useRef<boolean>(isAdminUnlocked);
   settingsRef.current = settings;
   sessionsRef.current = sessions;
   carsRef.current = cars;
   racingTypesRef.current = racingTypes;
   activeTabRef.current = activeTab;
+  isAdminUnlockedRef.current = isAdminUnlocked;
 
   const dismissToast = useCallback((id: number) => {
     const timer = toastTimersRef.current.get(id);
@@ -380,6 +385,8 @@ export const App: React.FC = () => {
   );
 
   const lockAdminSession = useCallback((showToast = true) => {
+    const wasUnlocked = isAdminUnlockedRef.current;
+    isAdminUnlockedRef.current = false;
     writeAdminSessionUnlocked(false);
     setIsAdminUnlocked(false);
     setAdminMenuOpen(false);
@@ -392,21 +399,23 @@ export const App: React.FC = () => {
       if (next.size === 0) next.add('dashboard');
       return next;
     });
-    if (showToast) {
+    if (showToast && wasUnlocked) {
       notify('Admin session locked.', 'info');
     }
   }, [notify]);
 
   const syncTabsForTarget = useCallback(
     (targetTab: AppTab) => {
-      const leavingRecycleBin =
-        activeTabRef.current === 'recycle-bin' && targetTab !== 'recycle-bin' && isAdminUnlocked;
+      const leavingProtectedTab =
+        ADMIN_PROTECTED_TABS.has(activeTabRef.current) &&
+        targetTab !== activeTabRef.current &&
+        isAdminUnlockedRef.current;
 
-      if (leavingRecycleBin) {
+      if (leavingProtectedTab) {
         lockAdminSession(true);
       }
 
-      if (!ADMIN_PROTECTED_TABS.has(targetTab) || (isAdminUnlocked && !leavingRecycleBin)) {
+      if (!ADMIN_PROTECTED_TABS.has(targetTab) || (isAdminUnlockedRef.current && !leavingProtectedTab)) {
         setMountedTabs((prev) => {
           if (prev.has(targetTab)) return prev;
           const next = new Set(prev);
@@ -415,7 +424,7 @@ export const App: React.FC = () => {
         });
       }
     },
-    [isAdminUnlocked, lockAdminSession]
+    [lockAdminSession]
   );
 
   const handleNavigate = useCallback(
@@ -429,6 +438,7 @@ export const App: React.FC = () => {
   );
 
   const handleAdminUnlockSuccess = useCallback(() => {
+    isAdminUnlockedRef.current = true;
     writeAdminSessionUnlocked(true);
     setIsAdminUnlocked(true);
     setMountedTabs((prev) => {
@@ -444,22 +454,36 @@ export const App: React.FC = () => {
   }, [activeTab, notify, unlockModal]);
 
   const handleLockAdmin = useCallback(() => {
+    const returnTab: AppTab =
+      activeTabRef.current === 'admin-expenses' ? 'total-expenses' : 'dashboard';
     lockAdminSession(true);
-    setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? 'dashboard' : prev));
+    setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? returnTab : prev));
   }, [lockAdminSession]);
 
   useEffect(() => {
     if (!isAdminUnlocked) return;
     let timer = window.setTimeout(() => {
       lockAdminSession(false);
-      setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? 'dashboard' : prev));
+      setActiveTab((prev) =>
+        prev === 'admin-expenses'
+          ? 'total-expenses'
+          : ADMIN_PROTECTED_TABS.has(prev)
+            ? 'dashboard'
+            : prev
+      );
     }, ADMIN_INACTIVITY_LOCK_MS);
 
     const resetTimer = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         lockAdminSession(false);
-        setActiveTab((prev) => (ADMIN_PROTECTED_TABS.has(prev) ? 'dashboard' : prev));
+        setActiveTab((prev) =>
+          prev === 'admin-expenses'
+            ? 'total-expenses'
+            : ADMIN_PROTECTED_TABS.has(prev)
+              ? 'dashboard'
+              : prev
+        );
       }, ADMIN_INACTIVITY_LOCK_MS);
     };
 
@@ -477,7 +501,7 @@ export const App: React.FC = () => {
       window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
       const nextHash = `#${activeTab}`;
       if (window.location.hash !== nextHash) {
-        if (activeTab === 'recycle-bin') {
+        if (ADMIN_PROTECTED_TABS.has(activeTab)) {
           window.history.pushState(null, '', nextHash);
         } else {
           window.history.replaceState(null, '', nextHash);
@@ -491,11 +515,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleHashChange = () => {
       const hashTab = window.location.hash.replace(/^#/, '');
-      if (activeTabRef.current === 'recycle-bin' && hashTab !== 'recycle-bin') {
-        syncTabsForTarget('dashboard');
-        setActiveTab('dashboard');
+      if (ADMIN_PROTECTED_TABS.has(activeTabRef.current) && hashTab !== activeTabRef.current) {
+        const fallbackTab: AppTab =
+          activeTabRef.current === 'admin-expenses' ? 'total-expenses' : 'dashboard';
+        syncTabsForTarget(fallbackTab);
+        setActiveTab(fallbackTab);
         try {
-          window.history.replaceState(null, '', '#dashboard');
+          window.history.replaceState(null, '', `#${fallbackTab}`);
         } catch {
           // Ignore history access errors
         }
@@ -1270,9 +1296,14 @@ export const App: React.FC = () => {
             <AdminLockScreen
               variant="page"
               adminPinHash={settings?.admin_pin_hash}
-              targetLabel={ADMIN_TAB_LABELS[activeTab as 'recycle-bin']}
+              targetLabel={ADMIN_TAB_LABELS[activeTab as 'recycle-bin' | 'admin-expenses']}
+              cancelLabel={
+                activeTab === 'admin-expenses' ? 'Back to Total Expenses' : 'Back to Dashboard'
+              }
               onUnlock={handleAdminUnlockSuccess}
-              onCancel={() => handleNavigate('dashboard')}
+              onCancel={() =>
+                handleNavigate(activeTab === 'admin-expenses' ? 'total-expenses' : 'dashboard')
+              }
             />
           )}
 
@@ -1306,8 +1337,28 @@ export const App: React.FC = () => {
             >
               <TotalExpensesView
                 isActive={activeTab === 'total-expenses'}
+                isAdminUnlocked={isAdminUnlocked}
                 activeSessions={sessions}
                 allSessions={recentSessions}
+                onOpenAdminExpenses={() => handleNavigate('admin-expenses')}
+                onNotify={notify}
+                onConfirm={requestConfirm}
+              />
+            </div>
+          )}
+
+          {isAdminUnlocked && mountedTabs.has('admin-expenses') && (
+            <div
+              className={
+                activeTab === 'admin-expenses'
+                  ? 'animate-tab-enter min-h-full md:flex md:h-full md:flex-col'
+                  : 'hidden'
+              }
+            >
+              <AdminExpensesView
+                isActive={activeTab === 'admin-expenses'}
+                onBackToExpenses={() => handleNavigate('total-expenses')}
+                onLockAndExit={handleLockAdmin}
                 onNotify={notify}
                 onConfirm={requestConfirm}
               />

@@ -33,6 +33,7 @@ export const COLLECTIONS = {
   cafeOrders: 'rc_cafe_orders',
   cafeMenu: 'rc_cafe_menu',
   expenses: 'rc_expenses',
+  adminExpenses: 'rc_admin_expenses',
   meta: 'rc_meta'
 } as const;
 
@@ -48,6 +49,7 @@ export interface SeqCounters {
   cafeCategory?: number;
   cafeMenuItem?: number;
   expense?: number;
+  adminExpense?: number;
 }
 
 export type CloudSyncState = 'connecting' | 'synced' | 'syncing' | 'offline' | 'error';
@@ -79,6 +81,8 @@ export interface LocalStorageAdapter {
   writeCafeMenu: (items: CafeMenuCategory[]) => void;
   readExpenses: () => ExpenseRecord[];
   writeExpenses: (items: ExpenseRecord[]) => void;
+  readAdminExpenses: () => ExpenseRecord[];
+  writeAdminExpenses: (items: ExpenseRecord[]) => void;
   readSettings: () => ApplicationSettings | null;
   writeSettings: (settings: ApplicationSettings) => void;
   readRecycleBin: () => RecycleBinItem[];
@@ -263,6 +267,7 @@ function mergeSeqCounters(
   const cafeOrders = adapter.readCafeOrders();
   const cafeMenu = adapter.readCafeMenu();
   const expenses = adapter.readExpenses();
+  const adminExpenses = adapter.readAdminExpenses();
 
   return {
     car: Math.max(remote?.car ?? 0, local?.car ?? 0, maxIdOf(cars)),
@@ -277,7 +282,8 @@ function mergeSeqCounters(
       local?.cafeMenuItem ?? 0,
       maxCafeItemId(cafeMenu)
     ),
-    expense: Math.max(remote?.expense ?? 0, local?.expense ?? 0, maxIdOf(expenses))
+    expense: Math.max(remote?.expense ?? 0, local?.expense ?? 0, maxIdOf(expenses)),
+    adminExpense: Math.max(remote?.adminExpense ?? 0, local?.adminExpense ?? 0, maxIdOf(adminExpenses))
   };
 }
 
@@ -329,6 +335,7 @@ function attachRealtimeListeners(adapter: LocalStorageAdapter): void {
   watchCollection<CafeRevenueRecord>('cafeOrders', adapter.writeCafeOrders);
   watchCollection<CafeMenuCategory>('cafeMenu', adapter.writeCafeMenu);
   watchCollection<ExpenseRecord>('expenses', adapter.writeExpenses);
+  watchCollection<ExpenseRecord>('adminExpenses', adapter.writeAdminExpenses);
 
   let firstSettings = true;
   activeUnsubs.push(
@@ -419,6 +426,7 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
         cafeOrdersSnap,
         cafeMenuSnap,
         expensesSnap,
+        adminExpensesSnap,
         settingsSnap,
         seqSnap,
         recycleBinSnap
@@ -432,6 +440,7 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
           getDocs(collection(firestore, COLLECTIONS.cafeOrders)),
           getDocs(collection(firestore, COLLECTIONS.cafeMenu)),
           getDocs(collection(firestore, COLLECTIONS.expenses)),
+          getDocs(collection(firestore, COLLECTIONS.adminExpenses)),
           getDoc(doc(firestore, COLLECTIONS.meta, 'settings')),
           getDoc(doc(firestore, COLLECTIONS.meta, 'seq')),
           getDoc(doc(firestore, COLLECTIONS.meta, 'recycle_bin'))
@@ -463,6 +472,9 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
       }
       if (!expensesSnap.empty) {
         adapter.writeExpenses(expensesSnap.docs.map((d) => d.data() as ExpenseRecord));
+      }
+      if (!adminExpensesSnap.empty) {
+        adapter.writeAdminExpenses(adminExpensesSnap.docs.map((d) => d.data() as ExpenseRecord));
       }
       if (settingsSnap.exists()) {
         adapter.writeSettings(settingsSnap.data() as ApplicationSettings);
@@ -502,6 +514,9 @@ export async function initFirestoreSync(adapter: LocalStorageAdapter): Promise<v
       }
       if (expensesSnap.empty && adapter.readExpenses().length > 0) {
         uploads.push(commitBatchInChunks(COLLECTIONS.expenses, adapter.readExpenses()));
+      }
+      if (adminExpensesSnap.empty && adapter.readAdminExpenses().length > 0) {
+        uploads.push(commitBatchInChunks(COLLECTIONS.adminExpenses, adapter.readAdminExpenses()));
       }
       if (!settingsSnap.exists()) {
         const localSettings = adapter.readSettings();

@@ -14,6 +14,7 @@ import { verifyAdminPin } from '../utils/auth';
 interface AdminLockScreenProps {
   adminPinHash?: string;
   targetLabel?: string;
+  cancelLabel?: string;
   variant?: 'page' | 'modal';
   onUnlock: () => void;
   onCancel?: () => void;
@@ -60,6 +61,7 @@ function writePinLockout(state: PinLockoutState): void {
 export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
   adminPinHash,
   targetLabel = 'Admin Area',
+  cancelLabel = 'Back to Dashboard',
   variant = 'page',
   onUnlock,
   onCancel
@@ -328,7 +330,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
               {variant === 'page' ? (
                 <>
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Back to Dashboard</span>
+                  <span>{cancelLabel}</span>
                 </>
               ) : (
                 <span>Cancel</span>

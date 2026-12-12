@@ -57,6 +57,11 @@ const TYPE_META: Record<
     badgeClass: 'border-rose-500/40 bg-rose-500/12 text-rose-300',
     Icon: Receipt
   },
+  admin_expense: {
+    label: 'Admin Expense',
+    badgeClass: 'border-amber-500/40 bg-amber-500/12 text-amber-300',
+    Icon: Receipt
+  },
   cafe_category: {
     label: 'Cafe Category',
     badgeClass: 'border-purple-500/40 bg-purple-500/12 text-purple-300',
@@ -71,6 +76,9 @@ const TYPE_META: Record<
 
 function matchesFilter(item: RecycleBinItem, filter: RecycleFilter): boolean {
   if (filter === 'all') return true;
+  if (filter === 'expense') {
+    return item.entity_type === 'expense' || item.entity_type === 'admin_expense';
+  }
   if (filter === 'menu') {
     return item.entity_type === 'cafe_category' || item.entity_type === 'cafe_menu_item';
   }
@@ -105,7 +113,7 @@ export const RecycleBinView: React.FC<RecycleBinViewProps> = React.memo(({
       if (item.entity_type === 'session') map.session += 1;
       else if (item.entity_type === 'booking') map.booking += 1;
       else if (item.entity_type === 'cafe_order') map.cafe_order += 1;
-      else if (item.entity_type === 'expense') map.expense += 1;
+      else if (item.entity_type === 'expense' || item.entity_type === 'admin_expense') map.expense += 1;
       else map.menu += 1;
     }
     return map;

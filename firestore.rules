@@ -35,6 +35,9 @@ service cloud.firestore {
     match /rc_expenses/{docId} {
       allow read, write: if true;
     }
+    match /rc_admin_expenses/{docId} {
+      allow read, write: if true;
+    }
     match /rc_meta/{docId} {
       allow read, write: if true;
     }

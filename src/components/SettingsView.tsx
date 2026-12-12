@@ -694,8 +694,8 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         </div>
 
         <p className="text-xs text-zinc-400">
-          Protects the Recycle Bin personal space. Re-entering the password/PIN is required when
-          reopening the tab, navigating away from Recycle Bin, or after 15 minutes of inactivity.
+          Protects the Recycle Bin and Admin Expenses personal spaces. Re-entering the password/PIN is required when
+          reopening the tab, navigating away from an admin page, or after 15 minutes of inactivity.
         </p>
 
         <form

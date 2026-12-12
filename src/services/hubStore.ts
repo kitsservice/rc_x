@@ -62,6 +62,7 @@ const KEYS = {
   cafeOrders: 'rc_hub_v1_cafe_orders',
   cafeMenu: 'rc_hub_v1_cafe_menu',
   expenses: 'rc_hub_v1_expenses',
+  adminExpenses: 'rc_hub_v1_admin_expenses',
   settings: 'rc_hub_v1_settings',
   recycleBin: 'rc_hub_v1_recycle_bin',
   seq: 'rc_hub_v1_seq'
@@ -303,6 +304,9 @@ function ensureSeeded(): void {
   if (!readJson<ExpenseRecord[] | null>(KEYS.expenses, null)) {
     writeJson<ExpenseRecord[]>(KEYS.expenses, []);
   }
+  if (!readJson<ExpenseRecord[] | null>(KEYS.adminExpenses, null)) {
+    writeJson<ExpenseRecord[]>(KEYS.adminExpenses, []);
+  }
   if (!readJson<RecycleBinItem[] | null>(KEYS.recycleBin, null)) {
     writeJson<RecycleBinItem[]>(KEYS.recycleBin, []);
   }
@@ -371,6 +375,8 @@ const syncAdapter: LocalStorageAdapter = {
   writeCafeMenu: (items) => writeJson(KEYS.cafeMenu, items),
   readExpenses: () => readJson<ExpenseRecord[]>(KEYS.expenses, []),
   writeExpenses: (items) => writeJson(KEYS.expenses, items),
+  readAdminExpenses: () => readJson<ExpenseRecord[]>(KEYS.adminExpenses, []),
+  writeAdminExpenses: (items) => writeJson(KEYS.adminExpenses, items),
   readSettings: () => readJson<ApplicationSettings | null>(KEYS.settings, null),
   writeSettings: (settings) => writeJson(KEYS.settings, settings),
   readRecycleBin: () => readJson<RecycleBinItem[]>(KEYS.recycleBin, []),
@@ -535,6 +541,88 @@ function validateExpenseInput(input: ExpenseInput): {
     notes,
     recorded_at
   };
+}
+
+function listExpenseRecords(storageKey: string): ExpenseRecord[] {
+  ensureSeeded();
+  const list = readJson<ExpenseRecord[]>(storageKey, []);
+  return [...list].sort((a, b) => b.recorded_at - a.recorded_at || b.id - a.id);
+}
+
+async function createExpenseRecord(
+  storageKey: string,
+  colKey: 'expenses' | 'adminExpenses',
+  seqField: 'expense' | 'adminExpense',
+  codePrefix: string,
+  input: ExpenseInput
+): Promise<ExpenseRecord> {
+  ensureSeeded();
+  const validated = validateExpenseInput(input);
+  const list = readJson<ExpenseRecord[]>(storageKey, []);
+  const newId = await nextId(seqField);
+  const stamp = nowIso();
+  const created: ExpenseRecord = {
+    id: newId,
+    expense_code: `${codePrefix}${String(newId).padStart(3, '0')}`,
+    ...validated,
+    created_at: stamp,
+    updated_at: stamp
+  };
+  writeJson(storageKey, [...list, created]);
+  upsertEntityDoc(colKey, created);
+  return created;
+}
+
+function updateExpenseRecord(
+  storageKey: string,
+  colKey: 'expenses' | 'adminExpenses',
+  input: ExpenseInput
+): ExpenseRecord {
+  if (!input.id) throw new Error('Expense ID is required.');
+  const validated = validateExpenseInput(input);
+  const list = [...readJson<ExpenseRecord[]>(storageKey, [])];
+  const idx = list.findIndex((e) => e.id === input.id);
+  if (idx === -1) throw new Error('Expense record not found.');
+
+  const updated: ExpenseRecord = {
+    ...list[idx],
+    ...validated,
+    recorded_at: input.recorded_at ?? list[idx].recorded_at,
+    updated_at: nowIso()
+  };
+  list[idx] = updated;
+  writeJson(storageKey, list);
+  upsertEntityDoc(colKey, updated);
+  return updated;
+}
+
+function deleteExpenseRecord(
+  storageKey: string,
+  colKey: 'expenses' | 'adminExpenses',
+  recycleType: 'expense' | 'admin_expense',
+  id: number
+): void {
+  ensureSeeded();
+  const list = readJson<ExpenseRecord[]>(storageKey, []);
+  const target = list.find((e) => e.id === id);
+  writeJson(
+    storageKey,
+    list.filter((e) => e.id !== id)
+  );
+  deleteEntityDoc(colKey, id);
+  if (target) {
+    pushToRecycleBin({
+      entity_type: recycleType,
+      code: target.expense_code,
+      title: target.title,
+      subtitle: `${target.category}${target.paid_to ? ` • Paid to ${target.paid_to}` : ''} • ${target.payment_method}`,
+      amount: target.amount,
+      payload: {
+        type: recycleType,
+        expense: target
+      }
+    });
+  }
 }
 
 function computeTodaySessionPlayedMs(s: SessionRecord, currentMs: number): number {
@@ -2093,70 +2181,35 @@ export const hubStore = {
   },
 
   async getExpenses(): Promise<ExpenseRecord[]> {
-    ensureSeeded();
-    const list = readJson<ExpenseRecord[]>(KEYS.expenses, []);
-    return [...list].sort((a, b) => b.recorded_at - a.recorded_at || b.id - a.id);
+    return listExpenseRecords(KEYS.expenses);
   },
 
   async addExpense(input: ExpenseInput): Promise<ExpenseRecord> {
-    ensureSeeded();
-    const validated = validateExpenseInput(input);
-    const list = readJson<ExpenseRecord[]>(KEYS.expenses, []);
-    const newId = await nextId('expense');
-    const stamp = nowIso();
-    const created: ExpenseRecord = {
-      id: newId,
-      expense_code: `#E${String(newId).padStart(3, '0')}`,
-      ...validated,
-      created_at: stamp,
-      updated_at: stamp
-    };
-    writeJson(KEYS.expenses, [...list, created]);
-    upsertEntityDoc('expenses', created);
-    return created;
+    return createExpenseRecord(KEYS.expenses, 'expenses', 'expense', '#E', input);
   },
 
   async updateExpense(input: ExpenseInput): Promise<ExpenseRecord> {
-    if (!input.id) throw new Error('Expense ID is required.');
-    const validated = validateExpenseInput(input);
-    const list = [...readJson<ExpenseRecord[]>(KEYS.expenses, [])];
-    const idx = list.findIndex((e) => e.id === input.id);
-    if (idx === -1) throw new Error('Expense record not found.');
-
-    const updated: ExpenseRecord = {
-      ...list[idx],
-      ...validated,
-      recorded_at: input.recorded_at ?? list[idx].recorded_at,
-      updated_at: nowIso()
-    };
-    list[idx] = updated;
-    writeJson(KEYS.expenses, list);
-    upsertEntityDoc('expenses', updated);
-    return updated;
+    return updateExpenseRecord(KEYS.expenses, 'expenses', input);
   },
 
   async deleteExpense(id: number): Promise<void> {
-    ensureSeeded();
-    const list = readJson<ExpenseRecord[]>(KEYS.expenses, []);
-    const target = list.find((e) => e.id === id);
-    writeJson(
-      KEYS.expenses,
-      list.filter((e) => e.id !== id)
-    );
-    deleteEntityDoc('expenses', id);
-    if (target) {
-      pushToRecycleBin({
-        entity_type: 'expense',
-        code: target.expense_code,
-        title: target.title,
-        subtitle: `${target.category}${target.paid_to ? ` • Paid to ${target.paid_to}` : ''} • ${target.payment_method}`,
-        amount: target.amount,
-        payload: {
-          type: 'expense',
-          expense: target
-        }
-      });
-    }
+    deleteExpenseRecord(KEYS.expenses, 'expenses', 'expense', id);
+  },
+
+  async getAdminExpenses(): Promise<ExpenseRecord[]> {
+    return listExpenseRecords(KEYS.adminExpenses);
+  },
+
+  async addAdminExpense(input: ExpenseInput): Promise<ExpenseRecord> {
+    return createExpenseRecord(KEYS.adminExpenses, 'adminExpenses', 'adminExpense', '#AE', input);
+  },
+
+  async updateAdminExpense(input: ExpenseInput): Promise<ExpenseRecord> {
+    return updateExpenseRecord(KEYS.adminExpenses, 'adminExpenses', input);
+  },
+
+  async deleteAdminExpense(id: number): Promise<void> {
+    deleteExpenseRecord(KEYS.adminExpenses, 'adminExpenses', 'admin_expense', id);
   },
 
   async getRecycleBin(): Promise<RecycleBinItem[]> {
@@ -2213,6 +2266,12 @@ export const hubStore = {
       if (!expenses.some((e) => e.id === payload.expense.id)) {
         writeJson(KEYS.expenses, [...expenses, payload.expense]);
         upsertEntityDoc('expenses', payload.expense);
+      }
+    } else if (payload.type === 'admin_expense') {
+      const adminExpenses = readJson<ExpenseRecord[]>(KEYS.adminExpenses, []);
+      if (!adminExpenses.some((e) => e.id === payload.expense.id)) {
+        writeJson(KEYS.adminExpenses, [...adminExpenses, payload.expense]);
+        upsertEntityDoc('adminExpenses', payload.expense);
       }
     } else if (payload.type === 'cafe_category') {
       const menu = readJson<CafeMenuCategory[]>(KEYS.cafeMenu, []);
@@ -2356,6 +2415,64 @@ export const hubStore = {
       totalRevenue,
       netProfit,
       count: expenses.length
+    };
+  },
+
+  exportAdminExpensesExcel(): {
+    filename: string;
+    totalExpenses: number;
+    count: number;
+  } {
+    ensureSeeded();
+    const adminExpenses = [...readJson<ExpenseRecord[]>(KEYS.adminExpenses, [])].sort(
+      (a, b) => a.recorded_at - b.recorded_at
+    );
+    const totalExpenses = adminExpenses.reduce((sum, e) => sum + e.amount, 0);
+
+    const categoryMap = new Map<string, { count: number; total: number }>();
+    for (const e of adminExpenses) {
+      const cur = categoryMap.get(e.category) ?? { count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += e.amount;
+      categoryMap.set(e.category, cur);
+    }
+
+    const categoryRows: Array<Array<ExcelCellValue>> = [
+      ['Category', 'Entries', 'Total Amount (INR)']
+    ];
+    for (const [cat, data] of Array.from(categoryMap.entries()).sort((a, b) => b[1].total - a[1].total)) {
+      categoryRows.push([cat, data.count, data.total]);
+    }
+    categoryRows.push(['TOTAL', adminExpenses.length, totalExpenses]);
+
+    const expenseSheetRows: Array<Array<ExcelCellValue>> = [
+      ['Date', 'Time', 'Code', 'Title / Description', 'Category', 'Paid To', 'Amount (INR)', 'Payment', 'Notes', 'Date & Time']
+    ];
+    for (const e of adminExpenses) {
+      expenseSheetRows.push([
+        excelDateCell(e.recorded_at),
+        excelTimeCell(e.recorded_at),
+        e.expense_code,
+        e.title,
+        e.category,
+        e.paid_to,
+        e.amount,
+        e.payment_method,
+        e.notes ?? '',
+        excelDateTimeCell(e.recorded_at)
+      ]);
+    }
+    expenseSheetRows.push(['TOTAL', '', `${adminExpenses.length} Admin Expenses`, '', '', '', totalExpenses, '', '', '']);
+
+    const filename = downloadExcelWorkbook(`rc-admin-expenses-${formatLocalDateKey()}.xlsx`, [
+      { name: 'Admin Expenses', rows: expenseSheetRows, hasHeader: true, highlightLastRow: true },
+      { name: 'By Category', rows: categoryRows, hasHeader: true, highlightLastRow: true }
+    ]);
+
+    return {
+      filename,
+      totalExpenses,
+      count: adminExpenses.length
     };
   }
 };

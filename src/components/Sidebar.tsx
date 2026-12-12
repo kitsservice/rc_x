@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { AppTab, ApplicationSettings } from '../types';
 
-const ADMIN_PROTECTED_TABS = new Set<AppTab>(['recycle-bin']);
+const ADMIN_PROTECTED_TABS = new Set<AppTab>(['recycle-bin', 'admin-expenses']);
 
 interface SidebarProps {
   activeTab: AppTab;
@@ -125,7 +125,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         {/* Navigation Links */}
         <nav className="mt-2 space-y-1 px-2.5">
           {navItems.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive =
+              activeTab === item.id ||
+              (item.id === 'total-expenses' && activeTab === 'admin-expenses');
             return (
               <button
                 key={item.id}
@@ -359,7 +361,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
       className="relative z-30 grid grid-cols-5 border-t border-zinc-800/90 bg-[#090B12]/96 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {navItems.map((item) => {
-        const isActive = activeTab === item.id;
+        const isActive =
+          activeTab === item.id ||
+          (item.id === 'total-expenses' && activeTab === 'admin-expenses');
         return (
           <button
             key={item.id}

@@ -7,6 +7,7 @@ export type AppTab =
   | 'new-session'
   | 'cafe-revenue'
   | 'total-expenses'
+  | 'admin-expenses'
   | 'settings'
   | 'recycle-bin';
 
@@ -254,6 +255,7 @@ export type RecycleBinEntityType =
   | 'booking'
   | 'cafe_order'
   | 'expense'
+  | 'admin_expense'
   | 'cafe_category'
   | 'cafe_menu_item';
 
@@ -274,6 +276,10 @@ export type RecycleBinPayload =
     }
   | {
       type: 'expense';
+      expense: ExpenseRecord;
+    }
+  | {
+      type: 'admin_expense';
       expense: ExpenseRecord;
     }
   | {
